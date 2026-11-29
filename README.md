@@ -4,7 +4,7 @@ Prepaid credit system for one school: parents top up by VietQR bank transfer thr
 students pay at the cafeteria with a student card, a kiosk lets students check their balance and
 ask for more, and the school council runs it all from an admin page. **1 credit = 1,000 VND.**
 
-- Spec: [SRS and technical design v1.0](docs/srs/schoolcoin-srs-v1.0.md)
+- Spec: [SRS and technical design v1.1](docs/srs/schoolcoin-srs-v1.1.md)
 - Work: [backlog by sprint and owner](docs/backlog.md)
 
 | App            | Path            | Port                                              | Owner     |
