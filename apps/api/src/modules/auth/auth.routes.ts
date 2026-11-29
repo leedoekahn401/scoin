@@ -9,6 +9,7 @@ import { changePasswordSchema } from './dto/change-password.dto';
 import { forgotPasswordSchema } from './dto/forgot-password.dto';
 import { loginSchema } from './dto/login.dto';
 import { resetPasswordSchema } from './dto/reset-password.dto';
+import { updateMeSchema } from './dto/update-me.dto';
 
 /** BE-1 — FR-AUTH-01…06 */
 export const authRouter = Router();
@@ -137,4 +138,14 @@ route(authRouter, {
   tag,
   roles: PERMISSIONS.SELF_PROFILE,
   handler: (req) => authService.me(currentUser(req).id),
+});
+
+route(authRouter, {
+  method: 'patch',
+  path: '/me',
+  name: 'updateMe',
+  tag,
+  roles: PERMISSIONS.SELF_PROFILE,
+  body: updateMeSchema,
+  handler: (req) => authService.updateMe(currentUser(req).id, req.body),
 });

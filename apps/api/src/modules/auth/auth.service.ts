@@ -5,27 +5,35 @@ import {
   SESSION_IDLE_MINUTES,
   UserStatus,
   type ChangePasswordDto,
+  type EmailPrefs,
   type ForgotPasswordDto,
   type LoginDto,
   type LoginResult,
   type Me,
   type ResetPasswordDto,
+  type UpdateMeDto,
 } from '@schoolcoin/types';
 import jwt from 'jsonwebtoken';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { badRequest, ruleViolation, unauthenticated } from '../../common/errors/http-errors';
+import {
+  badRequest,
+  forbidden,
+  ruleViolation,
+  unauthenticated,
+} from '../../common/errors/http-errors';
 import { hashSecret, verifySecret } from '../../common/utils/hash';
-import { z } from '../../common/zod';
 import { config } from '../../config';
 import { prisma } from '../../prisma';
 import { mailService } from '../notifications/mail.service';
+import { emailPrefsSchema } from './dto/update-me.dto';
 
-const emailPrefsSchema = z.object({
-  TOPUP_PAID: z.boolean(),
-  LOW_BALANCE: z.boolean(),
-  NEW_REQUEST: z.boolean(),
-  CARD_LOCKED: z.boolean(),
-});
+const defaultEmailPrefs: EmailPrefs = {
+  TOPUP_PAID: true,
+  LOW_BALANCE: true,
+  NEW_REQUEST: true,
+  CARD_LOCKED: true,
+};
+const partialEmailPrefsSchema = emailPrefsSchema.partial();
 
 const profileSelect = {
   id: true,
@@ -72,12 +80,13 @@ type AuthAccount = {
   role: Role;
   status: UserStatus;
   passwordHash: string;
+  emailPrefs: Prisma.JsonValue;
 };
 
 async function lockAuthAccount(tx: Prisma.TransactionClient, id: string) {
   // Lock the account before touching its tokens so reset and session issuance can serialize safely.
   const [user] = await tx.$queryRaw<AuthAccount[]>`
-    SELECT "id", "email", "role"::text AS "role", "status"::text AS "status", "passwordHash"
+    SELECT "id", "email", "role"::text AS "role", "status"::text AS "status", "passwordHash", "emailPrefs"
     FROM "users" WHERE "id" = ${id} FOR NO KEY UPDATE`;
   return user;
 }
@@ -293,6 +302,27 @@ export class AuthService {
     if (!user || user.status !== UserStatus.ACTIVE) throw unauthenticated();
 
     return toMe(user);
+  }
+
+  async updateMe(userId: string, dto: UpdateMeDto): Promise<Me> {
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize read/merge/write so concurrent updates of different email settings survive.
+      const current = await lockAuthAccount(tx, userId);
+      if (!current || current.status !== UserStatus.ACTIVE) throw unauthenticated();
+
+      const data: Prisma.UserUpdateInput = {
+        fullName: dto.fullName,
+        phone: dto.phone === undefined ? undefined : dto.phone || null,
+      };
+      if (dto.emailPrefs && Object.keys(dto.emailPrefs).length) {
+        if (current.role !== Role.PARENT) throw forbidden('Email preferences are for parents');
+        const existing = partialEmailPrefsSchema.safeParse(current.emailPrefs);
+        data.emailPrefs = { ...defaultEmailPrefs, ...existing.data, ...dto.emailPrefs };
+      }
+
+      const updated = await tx.user.update({ where: { id: userId }, data, select: profileSelect });
+      return toMe(updated);
+    });
   }
 }
 

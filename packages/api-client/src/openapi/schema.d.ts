@@ -161,7 +161,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    patch: operations['auth_updateMe'];
     trace?: never;
   };
   '/api/v1/parent/children/{studentId}/card/lock': {
@@ -1064,6 +1064,16 @@ export interface components {
       token: string;
       password: string;
     };
+    UpdateMeDto: {
+      fullName?: string;
+      phone?: string;
+      emailPrefs?: {
+        TOPUP_PAID?: boolean;
+        LOW_BALANCE?: boolean;
+        NEW_REQUEST?: boolean;
+        CARD_LOCKED?: boolean;
+      };
+    };
     PosLookupDto: {
       /** @description Scanned card code */
       cardCode: string;
@@ -1276,6 +1286,27 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  auth_updateMe: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateMeDto'];
+      };
+    };
     responses: {
       200: {
         headers: {

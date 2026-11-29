@@ -194,3 +194,43 @@ describe('Auth password recovery (FR-AUTH-03)', () => {
     await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie.split(';')[0]).expect(401);
   });
 });
+
+describe('Auth profile (FR-AUTH-02, FR-NOT-04)', () => {
+  const app = createApp();
+
+  afterAll(() => prisma.$disconnect());
+
+  it('preserves both changes when a parent patches different email options concurrently', async () => {
+    const email = `profile-${randomUUID()}@example.test`;
+    const password = 'profile test password';
+    await prisma.user.create({
+      data: {
+        email,
+        fullName: 'Profile Test Parent',
+        role: 'PARENT',
+        passwordHash: await hashSecret(password),
+      },
+    });
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: email, password })
+      .expect(200);
+    const bearer = `Bearer ${login.body.accessToken}`;
+    const patchPrefs = (emailPrefs: Record<string, boolean>) =>
+      request(app)
+        .patch('/api/v1/me')
+        .set('Authorization', bearer)
+        .send({ emailPrefs })
+        .expect(200);
+
+    await Promise.all([patchPrefs({ TOPUP_PAID: false }), patchPrefs({ LOW_BALANCE: false })]);
+
+    const profile = await request(app).get('/api/v1/me').set('Authorization', bearer).expect(200);
+    expect(profile.body.emailPrefs).toEqual({
+      TOPUP_PAID: false,
+      LOW_BALANCE: false,
+      NEW_REQUEST: true,
+      CARD_LOCKED: true,
+    });
+  });
+});

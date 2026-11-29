@@ -79,6 +79,96 @@ describe('GET /api/v1/me', () => {
   });
 });
 
+describe('PATCH /api/v1/me', () => {
+  const path = '/api/v1/me';
+  const parent = { ...user, role: 'PARENT', email: 'parent@example.test', username: null } as const;
+  const bearer = (role: string) =>
+    `Bearer ${jwt.sign({ sub: user.id, role }, config.jwt.accessSecret, { expiresIn: '1m' })}`;
+
+  it('updates only approved fields on the signed-in account and returns the profile', async () => {
+    mockAccountTransaction(parent);
+    const update = jest
+      .spyOn(prisma.user, 'update')
+      .mockResolvedValue({ ...parent, fullName: 'New Name' });
+    const response = await request(app)
+      .patch(path)
+      .set('Authorization', bearer(parent.role))
+      .send({ fullName: ' New Name ', phone: '  ', role: 'ADMIN', id: 'other-user' })
+      .expect(200);
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: parent.id },
+        data: { fullName: 'New Name', phone: null },
+      }),
+    );
+    expect(response.body).toEqual({
+      id: parent.id,
+      role: parent.role,
+      email: parent.email,
+      username: null,
+      phone: null,
+      fullName: 'New Name',
+      status: 'ACTIVE',
+      createdAt: parent.createdAt.toISOString(),
+      emailPrefs: null,
+    });
+  });
+
+  it.each([
+    { label: 'defaults', stored: null, lowBalance: true },
+    {
+      label: 'stored options',
+      stored: { TOPUP_PAID: true, LOW_BALANCE: false, NEW_REQUEST: true, CARD_LOCKED: true },
+      lowBalance: false,
+    },
+  ])('merges a partial email update with $label', async ({ stored, lowBalance }) => {
+    const emailPrefs = {
+      TOPUP_PAID: false,
+      LOW_BALANCE: lowBalance,
+      NEW_REQUEST: true,
+      CARD_LOCKED: true,
+    };
+    mockAccountTransaction({ ...parent, emailPrefs: stored });
+    const update = jest.spyOn(prisma.user, 'update').mockResolvedValue({ ...parent, emailPrefs });
+    const response = await request(app)
+      .patch(path)
+      .set('Authorization', bearer(parent.role))
+      .send({ emailPrefs: { TOPUP_PAID: false } })
+      .expect(200);
+
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { emailPrefs } }));
+    expect(response.body.emailPrefs).toEqual(emailPrefs);
+  });
+
+  it('rejects email preferences for a non-parent before updating the account', async () => {
+    mockAccountTransaction(user);
+    const update = jest.spyOn(prisma.user, 'update');
+    await request(app)
+      .patch(path)
+      .set('Authorization', bearer(user.role))
+      .send({ emailPrefs: { CARD_LOCKED: false } })
+      .expect(403);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid input or missing authentication before querying the database', async () => {
+    const transaction = jest.spyOn(prisma, '$transaction');
+    await request(app).patch(path).send({ fullName: 'Name' }).expect(401);
+    await request(app)
+      .patch(path)
+      .set('Authorization', bearer(parent.role))
+      .send({ fullName: '  ' })
+      .expect(400);
+    await request(app)
+      .patch(path)
+      .set('Authorization', bearer(parent.role))
+      .send({ emailPrefs: { LOW_BALANCE: 'false' } })
+      .expect(400);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+});
+
 describe('POST /api/v1/auth/login', () => {
   const password = 'demo password';
   let passwordHash: string;
