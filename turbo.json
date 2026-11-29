@@ -30,7 +30,16 @@
     "@schoolcoin/parent#typecheck": { "dependsOn": ["^build", "build"] },
     "@schoolcoin/kiosk#typecheck": { "dependsOn": ["^build", "build"] },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "env": [
+        "DATABASE_URL",
+        "JWT_ACCESS_SECRET",
+        "JWT_REFRESH_SECRET",
+        "SEPAY_WEBHOOK_KEY",
+        "SCHOOL_BANK_NAME",
+        "SCHOOL_BANK_ACCOUNT",
+        "SCHOOL_BANK_HOLDER"
+      ]
     },
     "start": {
       "cache": false,

@@ -666,6 +666,10 @@ export class MockEngine {
       fail(ErrorCode.INVALID_CREDENTIALS, 'Wrong password');
     if (dto.newPassword.length < 8)
       fail(ErrorCode.VALIDATION_FAILED, 'Password too short', { field: 'newPassword' });
+    if (dto.newPassword === dto.currentPassword)
+      fail(ErrorCode.VALIDATION_FAILED, 'The new password must differ from the current password', {
+        field: 'newPassword',
+      });
     user.password = dto.newPassword;
     this.commit(null);
   }

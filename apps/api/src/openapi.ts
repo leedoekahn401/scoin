@@ -12,6 +12,8 @@ registry.registerComponent('securitySchemes', 'cookie', {
   type: 'apiKey',
   in: 'cookie',
   name: 'refresh_token',
+  description:
+    'The cookie is scoped to the browser app origin. Requests without Origin use refresh_token.',
 });
 registry.registerComponent('securitySchemes', 'kiosk-device', {
   type: 'apiKey',

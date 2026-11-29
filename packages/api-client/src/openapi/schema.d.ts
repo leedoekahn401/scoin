@@ -84,6 +84,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/change-password': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['auth_changePassword'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/register-parent': {
     parameters: {
       query?: never;
@@ -145,7 +161,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    patch: operations['auth_updateMe'];
     trace?: never;
   };
   '/api/v1/parent/children/{studentId}/card/lock': {
@@ -1032,6 +1048,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    LoginDto: {
+      identifier: string;
+      password: string;
+    };
+    ChangePasswordDto: {
+      currentPassword: string;
+      newPassword: string;
+    };
+    ForgotPasswordDto: {
+      /** Format: email */
+      email: string;
+    };
+    ResetPasswordDto: {
+      token: string;
+      password: string;
+    };
+    UpdateMeDto: {
+      fullName?: string;
+      phone?: string;
+      emailPrefs?: {
+        TOPUP_PAID?: boolean;
+        LOW_BALANCE?: boolean;
+        NEW_REQUEST?: boolean;
+        CARD_LOCKED?: boolean;
+      };
+    };
     PosLookupDto: {
       /** @description Scanned card code */
       cardCode: string;
@@ -1108,7 +1150,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LoginDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -1152,6 +1198,27 @@ export interface operations {
       };
     };
   };
+  auth_changePassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangePasswordDto'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   auth_registerParent: {
     parameters: {
       query?: never;
@@ -1176,7 +1243,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ForgotPasswordDto'];
+      };
+    };
     responses: {
       204: {
         headers: {
@@ -1193,7 +1264,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResetPasswordDto'];
+      };
+    };
     responses: {
       204: {
         headers: {
@@ -1211,6 +1286,27 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  auth_updateMe: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateMeDto'];
+      };
+    };
     responses: {
       200: {
         headers: {

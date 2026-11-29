@@ -10,8 +10,11 @@ export function badRequest(message: string, details?: unknown) {
 }
 
 /** 401 UNAUTHENTICATED: no caller, or the caller's credentials are not valid. */
-export function unauthenticated(message = 'Unauthorized') {
-  return new AppError('UNAUTHENTICATED', 401, message);
+export function unauthenticated(
+  message = 'Unauthorized',
+  code: 'UNAUTHENTICATED' | 'INVALID_CREDENTIALS' = 'UNAUTHENTICATED',
+) {
+  return new AppError(code, 401, message);
 }
 
 /** 403 FORBIDDEN: the caller is known but may not touch this record (ownership, links). */

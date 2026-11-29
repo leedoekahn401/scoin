@@ -42,8 +42,10 @@ function buildQuery(query?: Query): string {
 export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoinApi {
   const tokens = new TokenStore();
   const root = baseUrl.replace(/\/$/, '');
+  let refreshInFlight: Promise<boolean> | undefined;
+  let logoutInFlight: Promise<void> | undefined;
 
-  async function refresh(): Promise<boolean> {
+  async function refreshAccessToken(): Promise<boolean> {
     try {
       const res = await fetch(`${root}/auth/refresh`, { method: 'POST', credentials: 'include' });
       if (!res.ok) return false;
@@ -56,11 +58,28 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
     }
   }
 
+  function refresh(): Promise<boolean> {
+    return (refreshInFlight ??= refreshAccessToken().finally(() => {
+      refreshInFlight = undefined;
+    }));
+  }
+
+  async function logout(): Promise<void> {
+    try {
+      // Wait for the browser to process a replacement cookie before revoking the session.
+      await refreshInFlight;
+      await request('POST', '/auth/logout', { noRefresh: true });
+    } finally {
+      tokens.clearAccess();
+    }
+  }
+
   async function request<T>(
     method: string,
     path: string,
     options: RequestOptions = {},
   ): Promise<T> {
+    const accessToken = options.kiosk ? null : tokens.access;
     const headers: Record<string, string> = {
       Accept: options.text ? 'text/csv' : 'application/json',
     };
@@ -68,8 +87,8 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
     if (options.kiosk) {
       if (kioskKey) headers['X-Kiosk-Key'] = kioskKey;
       if (tokens.kiosk) headers['X-Kiosk-Session'] = tokens.kiosk;
-    } else if (tokens.access) {
-      headers.Authorization = `Bearer ${tokens.access}`;
+    } else if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
     }
 
     let res: Response;
@@ -84,17 +103,25 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
       throw new ApiError(ErrorCode.NETWORK_ERROR, 'Network unreachable', 0);
     }
 
-    if (res.status === 401 && !options.kiosk && !options.noRefresh && path !== '/auth/login') {
-      if (await refresh()) return request<T>(method, path, { ...options, noRefresh: true });
-      tokens.clearAccess();
-    }
-
     if (!res.ok) {
       let body: ApiErrorBody | null = null;
       try {
         body = (await res.json()) as ApiErrorBody;
       } catch {
         // Non-JSON error page (proxy, crash): fall through to a generic code.
+      }
+      if (
+        res.status === 401 &&
+        body?.error?.code !== ErrorCode.INVALID_CREDENTIALS &&
+        !options.kiosk &&
+        !options.noRefresh &&
+        !logoutInFlight
+      ) {
+        const renewed = (tokens.access && tokens.access !== accessToken) || (await refresh());
+        if (renewed && !logoutInFlight) {
+          return request<T>(method, path, { ...options, noRefresh: true });
+        }
+        tokens.clearAccess();
       }
       const code =
         body?.error?.code ??
@@ -222,16 +249,13 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
         tokens.setAccess(result.accessToken);
         return result;
       },
-      logout: async () => {
-        try {
-          await post('/auth/logout');
-        } finally {
-          tokens.clearAccess();
-        }
-      },
+      logout: () =>
+        (logoutInFlight ??= logout().finally(() => {
+          logoutInFlight = undefined;
+        })),
       me: () => get('/me'),
       updateMe: (dto) => patch('/me', dto),
-      changePassword: (dto) => post('/me/password', dto),
+      changePassword: (dto) => post('/auth/change-password', dto),
       registerParent: async (dto) => {
         const result = await request<Awaited<ReturnType<SchoolCoinApi['auth']['login']>>>(
           'POST',

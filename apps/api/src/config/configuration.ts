@@ -11,7 +11,7 @@ export default () => ({
     accessSecret: process.env.JWT_ACCESS_SECRET!,
     refreshSecret: process.env.JWT_REFRESH_SECRET!,
     // B3: 15-minute access token; the refresh cookie's lifetime follows the role (FR-AUTH-05).
-    accessTtl: '15m',
+    accessTtlSeconds: 15 * 60,
   },
   sepay: {
     webhookKey: process.env.SEPAY_WEBHOOK_KEY!,
