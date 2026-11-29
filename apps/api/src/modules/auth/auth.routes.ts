@@ -1,5 +1,7 @@
 import { API_PREFIX, PERMISSIONS, RULES } from '@schoolcoin/types';
 import { Router, type CookieOptions, type Request, type Response } from 'express';
+import { createHash } from 'node:crypto';
+import { forbidden } from '../../common/errors/http-errors';
 import { currentUser } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
@@ -23,29 +25,54 @@ const refreshCookieOptions: CookieOptions = {
   path: `/${API_PREFIX}/auth`,
 };
 
-function refreshCookie(req: Request): string | undefined {
-  const token: unknown = req.cookies?.[REFRESH_COOKIE];
+function refreshCookieName(req: Request): string {
+  const origin = req.get('Origin');
+  if (origin === undefined) return REFRESH_COOKIE;
+
+  const host = req.get('Host');
+  const sameHost = host && (origin === `http://${host}` || origin === `https://${host}`);
+  if (!sameHost && !config.corsOrigins.includes(origin))
+    throw forbidden('Auth origin is not allowed');
+
+  // Each browser app keeps an independent refresh cookie, even on the same API host.
+  const suffix = createHash('sha256').update(origin).digest('hex').slice(0, 24);
+  return `${REFRESH_COOKIE}_${suffix}`;
+}
+
+function refreshCookie(req: Request, name: string): string | undefined {
+  const token: unknown = req.cookies?.[name];
   return typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : undefined;
 }
 
 function withRefreshCookie<T>(
   res: Response,
+  name: string,
   {
     result,
     refreshToken,
     refreshExpiresAt,
   }: { result: T; refreshToken: string; refreshExpiresAt: Date },
 ) {
-  res.cookie(REFRESH_COOKIE, refreshToken, {
+  res.cookie(name, refreshToken, {
     ...refreshCookieOptions,
     expires: refreshExpiresAt,
   });
   return result;
 }
 
+async function login(req: Request, res: Response) {
+  return withRefreshCookie(res, refreshCookieName(req), await authService.login(req.body));
+}
+
+async function refresh(req: Request, res: Response) {
+  const name = refreshCookieName(req);
+  return withRefreshCookie(res, name, await authService.refresh(refreshCookie(req, name)));
+}
+
 async function logout(req: Request, res: Response): Promise<void> {
-  await authService.logout(refreshCookie(req));
-  res.clearCookie(REFRESH_COOKIE, refreshCookieOptions);
+  const name = refreshCookieName(req);
+  await authService.logout(refreshCookie(req, name));
+  res.clearCookie(name, refreshCookieOptions);
 }
 
 /** Email or username + password → access token; sets the refresh cookie. */
@@ -58,7 +85,7 @@ route(authRouter, {
   throttle: LOGIN_LIMIT,
   body: loginSchema,
   status: 200,
-  handler: async (req, res) => withRefreshCookie(res, await authService.login(req.body)),
+  handler: login,
 });
 
 route(authRouter, {
@@ -69,8 +96,7 @@ route(authRouter, {
   public: true,
   security: ['cookie'],
   status: 200,
-  handler: async (req, res) =>
-    withRefreshCookie(res, await authService.refresh(refreshCookie(req))),
+  handler: refresh,
 });
 
 route(authRouter, {

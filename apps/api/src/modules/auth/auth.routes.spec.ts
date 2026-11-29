@@ -10,6 +10,7 @@ import { config } from '../../config';
 import { prisma } from '../../prisma';
 import { mailService } from '../notifications/mail.service';
 import { authRouter } from './auth.routes';
+import { authService } from './auth.service';
 
 const app = express()
   .use(cookieParser())
@@ -457,6 +458,106 @@ describe('POST /api/v1/auth/logout', () => {
       expect(revoke).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('Auth cookies across browser apps', () => {
+  const parentOrigin = 'http://localhost:3002';
+  const adminOrigin = 'http://localhost:3004';
+
+  beforeEach(() => {
+    jest.replaceProperty(config, 'corsOrigins', [parentOrigin, adminOrigin]);
+  });
+
+  it('isolates login, refresh and logout in one cookie jar', async () => {
+    const parentToken = 'p'.repeat(43);
+    const adminToken = 'a'.repeat(43);
+    const nextParentToken = 'n'.repeat(43);
+    const expires = new Date(Date.now() + 60 * 60_000);
+    const browser = request.agent(app);
+    jest.spyOn(authService, 'login').mockImplementation(async ({ identifier }) => {
+      const isParent = identifier === 'parent@example.test';
+      const role = isParent ? 'PARENT' : 'ADMIN';
+      return {
+        result: {
+          accessToken: `${role}-access`,
+          expiresIn: 900,
+          user: {
+            id: user.id,
+            role,
+            email: identifier,
+            username: null,
+            phone: null,
+            fullName: user.fullName,
+            status: user.status,
+            emailPrefs: null,
+            createdAt: user.createdAt.toISOString(),
+          },
+        },
+        refreshToken: isParent ? parentToken : adminToken,
+        refreshExpiresAt: expires,
+      };
+    });
+    const refresh = jest.spyOn(authService, 'refresh').mockImplementation(async (token) => ({
+      result: { accessToken: token === parentToken ? 'parent-new-access' : 'admin-new-access' },
+      refreshToken: token === parentToken ? nextParentToken : adminToken,
+      refreshExpiresAt: expires,
+    }));
+    const logout = jest.spyOn(authService, 'logout').mockResolvedValue(undefined);
+    const signIn = (origin: string, identifier: string) =>
+      browser
+        .post('/api/v1/auth/login')
+        .set('Origin', origin)
+        .send({ identifier, password: 'test password' })
+        .expect(200);
+
+    const [parentCookie] =
+      (await signIn(parentOrigin, 'parent@example.test')).get('Set-Cookie') ?? [];
+    const [adminCookie] = (await signIn(adminOrigin, 'admin@example.test')).get('Set-Cookie') ?? [];
+    const [parentName] = parentCookie.split('=');
+    const [adminName] = adminCookie.split('=');
+    expect(parentName).toMatch(/^refresh_token_/);
+    expect(adminName).toMatch(/^refresh_token_/);
+    expect(parentName).not.toBe(adminName);
+
+    const parentRefresh = await browser
+      .post('/api/v1/auth/refresh')
+      .set('Origin', parentOrigin)
+      .expect(200, { accessToken: 'parent-new-access' });
+    expect(refresh).toHaveBeenNthCalledWith(1, parentToken);
+    expect(parentRefresh.get('Set-Cookie')?.[0]).toContain(`${parentName}=${nextParentToken};`);
+
+    const parentLogout = await browser
+      .post('/api/v1/auth/logout')
+      .set('Origin', parentOrigin)
+      .expect(204, '');
+    expect(logout).toHaveBeenCalledWith(nextParentToken);
+    expect(parentLogout.get('Set-Cookie')?.[0]).toMatch(new RegExp(`^${parentName}=;`));
+
+    await browser
+      .post('/api/v1/auth/refresh')
+      .set('Origin', adminOrigin)
+      .expect(200, { accessToken: 'admin-new-access' });
+    expect(refresh).toHaveBeenNthCalledWith(2, adminToken);
+  });
+
+  it('does not fall back to the previous shared cookie for a browser app', async () => {
+    const transaction = jest.spyOn(prisma, '$transaction');
+    await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Origin', parentOrigin)
+      .set('Cookie', `refresh_token=${'a'.repeat(43)}`)
+      .expect(401);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unconfigured origin before calling AuthService', async () => {
+    const refresh = jest.spyOn(authService, 'refresh');
+    await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Origin', 'https://unconfigured.example.test')
+      .expect(403);
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /api/v1/auth/change-password', () => {

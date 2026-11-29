@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { hashSecret } from '../src/common/utils/hash';
+import { config } from '../src/config';
 import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
 
@@ -274,5 +275,55 @@ describe('Auth login lockout (FR-AUTH-06)', () => {
       failedLogins: 0,
       lockedUntil: null,
     });
+  });
+});
+
+describe('Auth sessions in two browser apps', () => {
+  afterEach(() => jest.restoreAllMocks());
+  afterAll(() => prisma.$disconnect());
+
+  it('refreshes and signs out the parent without changing the admin session in the same browser', async () => {
+    const parentOrigin = 'http://localhost:3002';
+    const adminOrigin = 'http://localhost:3004';
+    jest.replaceProperty(config, 'corsOrigins', [parentOrigin, adminOrigin]);
+    const app = createApp();
+    app.set('trust proxy', 'loopback');
+    const browser = request.agent(app);
+
+    const password = 'app session test password';
+    const passwordHash = await hashSecret(password);
+    const [parent, admin] = await Promise.all(
+      (['PARENT', 'ADMIN'] as const).map((role) =>
+        prisma.user.create({
+          data: {
+            email: `${role.toLowerCase()}-${randomUUID()}@example.test`,
+            fullName: role,
+            role,
+            passwordHash,
+          },
+        }),
+      ),
+    );
+    const signIn = (origin: string, identifier: string | null) =>
+      browser
+        .post('/api/v1/auth/login')
+        .set('Origin', origin)
+        .set('X-Forwarded-For', '192.0.2.40')
+        .send({ identifier, password })
+        .expect(200);
+    const refresh = (origin: string) => browser.post('/api/v1/auth/refresh').set('Origin', origin);
+    const me = (accessToken: string) =>
+      browser.get('/api/v1/me').set('Authorization', `Bearer ${accessToken}`).expect(200);
+
+    await signIn(parentOrigin, parent.email);
+    await signIn(adminOrigin, admin.email);
+
+    const parentRefresh = await refresh(parentOrigin).expect(200);
+    expect((await me(parentRefresh.body.accessToken)).body.id).toBe(parent.id);
+    await browser.post('/api/v1/auth/logout').set('Origin', parentOrigin).expect(204, '');
+    await refresh(parentOrigin).expect(401);
+
+    const adminRefresh = await refresh(adminOrigin).expect(200);
+    expect((await me(adminRefresh.body.accessToken)).body.id).toBe(admin.id);
   });
 });
