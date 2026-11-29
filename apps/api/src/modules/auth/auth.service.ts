@@ -1,20 +1,23 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import {
   Role,
+  RULES,
   SESSION_IDLE_MINUTES,
   UserStatus,
   type ChangePasswordDto,
+  type ForgotPasswordDto,
   type LoginDto,
   type LoginResult,
   type Me,
 } from '@schoolcoin/types';
 import jwt from 'jsonwebtoken';
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { badRequest, unauthenticated } from '../../common/errors/http-errors';
 import { hashSecret, verifySecret } from '../../common/utils/hash';
 import { z } from '../../common/zod';
 import { config } from '../../config';
 import { prisma } from '../../prisma';
+import { mailService } from '../notifications/mail.service';
 
 const emailPrefsSchema = z.object({
   TOPUP_PAID: z.boolean(),
@@ -52,6 +55,10 @@ function toMe(user: Prisma.UserGetPayload<{ select: typeof profileSelect }>): Me
 
 function hashRefreshToken(token: string): string {
   return createHmac('sha256', config.jwt.refreshSecret).update(token).digest('hex');
+}
+
+function hashPasswordResetToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
 }
 
 /** BE-1 — login, refresh, logout, register-parent, reset. */
@@ -138,6 +145,49 @@ export class AuthService {
       data: { passwordHash, mustChangePassword: false },
     });
     if (!count) throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.toLowerCase(), status: UserStatus.ACTIVE },
+      select: { id: true, email: true, role: true },
+    });
+    if (!user?.email) return;
+
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = hashPasswordResetToken(token);
+    const origin = user.role === Role.PARENT ? config.appUrls.parent : config.appUrls.admin;
+    const link = new URL('/reset-password', origin);
+    link.searchParams.set('token', token);
+
+    await this.prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        expiresAt: new Date(Date.now() + RULES.PASSWORD_RESET_MINUTES * 60_000),
+      },
+    });
+
+    // SMTP runs independently of the HTTP response so delivery cannot reveal account existence.
+    void this.sendPasswordResetEmail(user.email, link, tokenHash);
+  }
+
+  private async sendPasswordResetEmail(email: string, link: URL, tokenHash: string): Promise<void> {
+    try {
+      await mailService.send(
+        email,
+        'Đặt lại mật khẩu SchoolCoin',
+        `<p><a href="${link.href}">Đặt lại mật khẩu SchoolCoin</a>.</p><p>Liên kết có hiệu lực trong ${RULES.PASSWORD_RESET_MINUTES} phút.</p>`,
+      );
+    } catch {
+      console.error('[auth] Could not send password reset email');
+      // Remove only this attempt; other requests for the same account may have been delivered.
+      await this.prisma.passwordResetToken
+        .deleteMany({ where: { tokenHash, usedAt: null } })
+        .catch(() => {
+          console.error('[auth] Could not remove the undelivered password reset token');
+        });
+    }
   }
 
   private async issueSession(

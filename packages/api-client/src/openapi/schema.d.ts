@@ -1056,6 +1056,10 @@ export interface components {
       currentPassword: string;
       newPassword: string;
     };
+    ForgotPasswordDto: {
+      /** Format: email */
+      email: string;
+    };
     PosLookupDto: {
       /** @description Scanned card code */
       cardCode: string;
@@ -1225,7 +1229,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ForgotPasswordDto'];
+      };
+    };
     responses: {
       204: {
         headers: {

@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { hashSecret } from '../src/common/utils/hash';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
 
 describe('Auth sessions (FR-AUTH-05)', () => {
@@ -124,5 +125,34 @@ describe('Auth sessions (FR-AUTH-05)', () => {
     });
     await signIn(password).expect(401);
     await signIn(newPassword).expect(200);
+  });
+});
+
+describe('Auth password recovery (FR-AUTH-03)', () => {
+  const app = createApp();
+
+  afterEach(() => jest.restoreAllMocks());
+  afterAll(() => prisma.$disconnect());
+
+  it('stores only the digest of the token sent by email', async () => {
+    const email = `recovery-${randomUUID()}@example.test`;
+    const user = await prisma.user.create({
+      data: {
+        email,
+        fullName: 'Recovery Test Parent',
+        role: 'PARENT',
+        passwordHash: await hashSecret('recovery test password'),
+      },
+    });
+    const send = jest.spyOn(mailService, 'send').mockResolvedValue(undefined);
+
+    await request(app).post('/api/v1/auth/forgot-password').send({ email }).expect(204, '');
+
+    expect(send).toHaveBeenCalledWith(email, expect.any(String), expect.any(String));
+    const token = send.mock.calls[0][2].match(/\?token=([A-Za-z0-9_-]+)/)![1];
+    const records = await prisma.passwordResetToken.findMany({ where: { userId: user.id } });
+    expect(records).toHaveLength(1);
+    expect(records[0].tokenHash).toBe(createHash('sha256').update(token).digest('hex'));
+    expect(records[0].usedAt).toBeNull();
   });
 });

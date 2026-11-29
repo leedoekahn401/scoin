@@ -2,12 +2,13 @@ import { SESSION_IDLE_MINUTES } from '@schoolcoin/types';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import request from 'supertest';
 import { errorHandler } from '../../common/http/error-handler';
 import { hashSecret, verifySecret } from '../../common/utils/hash';
 import { config } from '../../config';
 import { prisma } from '../../prisma';
+import { mailService } from '../notifications/mail.service';
 import { authRouter } from './auth.routes';
 
 const app = express()
@@ -350,6 +351,86 @@ describe('POST /api/v1/auth/change-password', () => {
   it('requires authentication before checking the current password', async () => {
     const lookup = jest.spyOn(prisma.user, 'findUnique');
     await request(app).post(path).send({ currentPassword, newPassword }).expect(401);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/v1/auth/forgot-password', () => {
+  const path = '/api/v1/auth/forgot-password';
+  const email = 'account@example.test';
+  const resetRecord = {
+    id: user.id,
+    userId: user.id,
+    tokenHash: '',
+    expiresAt: user.createdAt,
+    usedAt: null,
+    createdAt: user.createdAt,
+  };
+
+  it.each(['PARENT', 'ADMIN'] as const)(
+    'stores a token hash and emails the %s reset link',
+    async (role) => {
+      const lookup = jest
+        .spyOn(prisma.user, 'findUnique')
+        .mockResolvedValue({ ...user, role, email });
+      const create = jest.spyOn(prisma.passwordResetToken, 'create').mockResolvedValue(resetRecord);
+      const send = jest.spyOn(mailService, 'send').mockResolvedValue(undefined);
+
+      const now = Date.now();
+      await request(app)
+        .post(path)
+        .send({ email: ` ${email.toUpperCase()} ` })
+        .expect(204, '');
+      expect(lookup).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { email, status: 'ACTIVE' } }),
+      );
+      expect(send).toHaveBeenCalledWith(email, expect.any(String), expect.any(String));
+      const link = new URL(send.mock.calls[0][2].match(/href="([^"]+)"/)![1]);
+      const token = link.searchParams.get('token')!;
+      const appUrl = role === 'PARENT' ? config.appUrls.parent : config.appUrls.admin;
+      expect(link.origin).toBe(new URL(appUrl).origin);
+      expect(link.pathname).toBe('/reset-password');
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const { data } = create.mock.calls[0][0];
+      expect(data).toEqual({
+        userId: user.id,
+        tokenHash: createHash('sha256').update(token).digest('hex'),
+        expiresAt: expect.any(Date),
+      });
+      expect(new Date(data.expiresAt).getTime()).toBeGreaterThanOrEqual(now + 30 * 60_000);
+      expect(new Date(data.expiresAt).getTime()).toBeLessThanOrEqual(Date.now() + 30 * 60_000);
+    },
+  );
+
+  it('returns the same 204 for an unknown or inactive email without sending mail', async () => {
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(null);
+    const create = jest.spyOn(prisma.passwordResetToken, 'create');
+    const send = jest.spyOn(mailService, 'send');
+
+    await request(app).post(path).send({ email }).expect(204, '');
+    expect(create).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('removes the undelivered token without changing the public response', async () => {
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ ...user, email });
+    const create = jest.spyOn(prisma.passwordResetToken, 'create').mockResolvedValue(resetRecord);
+    const remove = jest
+      .spyOn(prisma.passwordResetToken, 'deleteMany')
+      .mockResolvedValue({ count: 1 });
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(mailService, 'send').mockRejectedValue(new Error('SMTP unavailable'));
+
+    await request(app).post(path).send({ email }).expect(204, '');
+    expect(remove).toHaveBeenCalledWith({
+      where: { tokenHash: create.mock.calls[0][0].data.tokenHash, usedAt: null },
+    });
+    expect(log).toHaveBeenCalledWith('[auth] Could not send password reset email');
+  });
+
+  it('rejects an invalid email before looking up an account', async () => {
+    const lookup = jest.spyOn(prisma.user, 'findUnique');
+    await request(app).post(path).send({ email: 'not-an-email' }).expect(400);
     expect(lookup).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,7 @@ import { notImplemented } from '../../common/utils/todo';
 import { config } from '../../config';
 import { authService } from './auth.service';
 import { changePasswordSchema } from './dto/change-password.dto';
+import { forgotPasswordSchema } from './dto/forgot-password.dto';
 import { loginSchema } from './dto/login.dto';
 
 /** BE-1 — FR-AUTH-01…06 */
@@ -110,8 +111,9 @@ route(authRouter, {
   tag,
   public: true,
   throttle: LOGIN_LIMIT,
+  body: forgotPasswordSchema,
   status: 204,
-  handler: () => notImplemented('FR-AUTH-03'),
+  handler: (req) => authService.forgotPassword(req.body),
 });
 
 route(authRouter, {
