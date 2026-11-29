@@ -1032,6 +1032,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    LoginDto: {
+      identifier: string;
+      password: string;
+    };
     PosLookupDto: {
       /** @description Scanned card code */
       cardCode: string;
@@ -1108,7 +1112,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LoginDto'];
+      };
+    };
     responses: {
       200: {
         headers: {

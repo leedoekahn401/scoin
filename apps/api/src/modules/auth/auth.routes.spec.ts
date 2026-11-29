@@ -1,35 +1,38 @@
+import { SESSION_IDLE_MINUTES } from '@schoolcoin/types';
 import express from 'express';
 import jwt from 'jsonwebtoken';
+import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { errorHandler } from '../../common/http/error-handler';
+import { hashSecret } from '../../common/utils/hash';
 import { config } from '../../config';
 import { prisma } from '../../prisma';
 import { authRouter } from './auth.routes';
 
-describe('GET /api/v1/me', () => {
-  const app = express().use('/api/v1', authRouter).use(errorHandler);
-  const user = {
-    id: '11111111-1111-4111-8111-111111111111',
-    role: 'CASHIER',
-    email: null,
-    username: 'cashier1',
-    phone: null,
-    fullName: 'Demo Cashier',
-    status: 'ACTIVE',
-    passwordHash: 'database-only-value',
-    failedLogins: 0,
-    mustChangePassword: false,
-    lockedUntil: null,
-    createdAt: new Date('2026-01-01T00:00:00.000Z'),
-    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-    emailPrefs: null,
-  } as const;
+const app = express().use(express.json()).use('/api/v1', authRouter).use(errorHandler);
+const user = {
+  id: '11111111-1111-4111-8111-111111111111',
+  role: 'CASHIER',
+  email: null,
+  username: 'cashier1',
+  phone: null,
+  fullName: 'Demo Cashier',
+  status: 'ACTIVE',
+  passwordHash: 'database-only-value',
+  failedLogins: 0,
+  mustChangePassword: false,
+  lockedUntil: null,
+  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+  emailPrefs: null,
+} as const;
 
+afterEach(() => jest.restoreAllMocks());
+
+describe('GET /api/v1/me', () => {
   const token = jwt.sign({ sub: user.id, role: user.role }, config.jwt.accessSecret, {
     expiresIn: '1m',
   });
-
-  afterEach(() => jest.restoreAllMocks());
 
   it('returns the signed-in profile without internal account fields', async () => {
     const lookup = jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(user);
@@ -62,5 +65,111 @@ describe('GET /api/v1/me', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(401);
     expect(response.body.error.code).toBe('UNAUTHENTICATED');
+  });
+});
+
+describe('POST /api/v1/auth/login', () => {
+  const password = 'demo password';
+  let passwordHash: string;
+
+  beforeAll(async () => {
+    passwordHash = await hashSecret(password);
+  });
+
+  it.each([
+    { role: 'CASHIER', identifier: ' Cashier1 ', email: null, username: 'cashier1' },
+    {
+      role: 'PARENT',
+      identifier: ' Parent@example.test ',
+      email: 'parent@example.test',
+      username: null,
+    },
+  ] as const)('issues a session for $role', async ({ role, identifier, email, username }) => {
+    const lookup = jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({
+      ...user,
+      role,
+      email,
+      username,
+      passwordHash,
+    });
+    const createRefresh = jest.spyOn(prisma.refreshToken, 'create').mockResolvedValue({
+      id: user.id,
+      userId: user.id,
+      tokenHash: '',
+      expiresAt: user.createdAt,
+      createdAt: user.createdAt,
+      revokedAt: null,
+    });
+
+    const now = Date.now();
+    const response = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier, password })
+      .expect(200);
+
+    expect(lookup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: email ? { email, role: { not: 'CASHIER' } } : { username, role: 'CASHIER' },
+      }),
+    );
+    expect(response.body).toEqual({
+      accessToken: expect.any(String),
+      expiresIn: 900,
+      user: {
+        id: user.id,
+        role,
+        email,
+        username,
+        phone: null,
+        fullName: user.fullName,
+        status: 'ACTIVE',
+        createdAt: user.createdAt.toISOString(),
+        emailPrefs: null,
+      },
+    });
+    expect(jwt.verify(response.body.accessToken, config.jwt.accessSecret)).toMatchObject({
+      sub: user.id,
+      role,
+    });
+    await request(app)
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${response.body.accessToken}`)
+      .expect(200, response.body.user);
+
+    const [cookie] = response.get('Set-Cookie') ?? [];
+    expect(cookie).toEqual(expect.stringMatching(/^refresh_token=[\w-]+;/));
+    expect(cookie).toContain('Path=/api/v1/auth');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Lax');
+    const refreshToken = cookie.split(';')[0].slice('refresh_token='.length);
+    const expectedHash = createHmac('sha256', config.jwt.refreshSecret)
+      .update(refreshToken)
+      .digest('hex');
+    expect(createRefresh).toHaveBeenCalledWith({
+      data: { userId: user.id, tokenHash: expectedHash, expiresAt: expect.any(Date) },
+    });
+    const expiresAt = createRefresh.mock.calls[0][0].data.expiresAt as Date;
+    const ttl = SESSION_IDLE_MINUTES[role] * 60_000;
+    expect(expiresAt.getTime()).toBeGreaterThanOrEqual(now + ttl);
+    expect(expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + ttl);
+  });
+
+  it('rejects an incorrect password without issuing a session', async () => {
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ ...user, passwordHash });
+    const createRefresh = jest.spyOn(prisma.refreshToken, 'create');
+    const response = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: user.username, password: 'wrong password' })
+      .expect(401);
+
+    expect(response.body.error.code).toBe('INVALID_CREDENTIALS');
+    expect(response.get('Set-Cookie')).toBeUndefined();
+    expect(createRefresh).not.toHaveBeenCalled();
+  });
+
+  it('rejects a blank identifier before looking up a user', async () => {
+    const lookup = jest.spyOn(prisma.user, 'findUnique');
+    await request(app).post('/api/v1/auth/login').send({ identifier: ' ', password }).expect(400);
+    expect(lookup).not.toHaveBeenCalled();
   });
 });
