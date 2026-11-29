@@ -1,10 +1,12 @@
-import type { Role } from './roles';
+import { ROLES, type Role } from './roles';
 
 /**
  * Permission matrix (SRS 4.12). The API's @Roles() and the admin sidebar both read from here,
  * so the matrix lives in one place. Ownership checks (own children, own order) happen in services.
  */
 export const PERMISSIONS = {
+  /** View the signed-in user's profile (SRS B7). */
+  SELF_PROFILE: ROLES,
   /** Own children: view, top up, controls, requests, lock card */
   OWN_CHILDREN: ['PARENT'],
   /** POS: charge orders */

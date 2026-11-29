@@ -1,7 +1,9 @@
-import { RULES } from '@schoolcoin/types';
+import { PERMISSIONS, RULES } from '@schoolcoin/types';
 import { Router } from 'express';
+import { currentUser } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
+import { authService } from './auth.service';
 
 /** BE-1 — FR-AUTH-01…06 */
 export const authRouter = Router();
@@ -77,5 +79,6 @@ route(authRouter, {
   path: '/me',
   name: 'me',
   tag,
-  handler: () => notImplemented('FR-AUTH-04'),
+  roles: PERMISSIONS.SELF_PROFILE,
+  handler: (req) => authService.me(currentUser(req).id),
 });
