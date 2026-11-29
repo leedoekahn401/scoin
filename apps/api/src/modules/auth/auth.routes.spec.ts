@@ -254,3 +254,42 @@ describe('POST /api/v1/auth/refresh', () => {
     },
   );
 });
+
+describe('POST /api/v1/auth/logout', () => {
+  it('revokes the token from the cookie and clears it without a bearer token', async () => {
+    const token = 'a'.repeat(43);
+    const revoke = jest.spyOn(prisma.refreshToken, 'updateMany').mockResolvedValue({ count: 1 });
+    const response = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Cookie', `refresh_token=${token}`)
+      .expect(204, '');
+
+    expect(revoke).toHaveBeenCalledWith({
+      where: {
+        tokenHash: createHmac('sha256', config.jwt.refreshSecret).update(token).digest('hex'),
+        revokedAt: null,
+      },
+      data: { revokedAt: expect.any(Date) },
+    });
+    const [cookie] = response.get('Set-Cookie') ?? [];
+    expect(cookie).toMatch(/^refresh_token=;/);
+    expect(cookie).toContain('Path=/api/v1/auth');
+    expect(cookie).toContain('Expires=Thu, 01 Jan 1970');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Lax');
+  });
+
+  it.each(['', 'refresh_token=invalid'])(
+    'clears the cookie without touching the database when it is missing or malformed (%s)',
+    async (value) => {
+      const revoke = jest.spyOn(prisma.refreshToken, 'updateMany');
+      const response = await request(app)
+        .post('/api/v1/auth/logout')
+        .set('Cookie', value)
+        .expect(204, '');
+
+      expect(response.get('Set-Cookie')?.[0]).toMatch(/^refresh_token=;/);
+      expect(revoke).not.toHaveBeenCalled();
+    },
+  );
+});

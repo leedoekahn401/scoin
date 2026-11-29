@@ -1,6 +1,5 @@
 import { API_PREFIX, PERMISSIONS, RULES } from '@schoolcoin/types';
-import { Router, type Request, type Response } from 'express';
-import { unauthenticated } from '../../common/errors/http-errors';
+import { Router, type CookieOptions, type Request, type Response } from 'express';
 import { currentUser } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
@@ -13,11 +12,16 @@ export const authRouter = Router();
 const tag = 'auth';
 const LOGIN_LIMIT = RULES.RATE_LIMIT_LOGIN;
 const REFRESH_COOKIE = 'refresh_token';
+const refreshCookieOptions: CookieOptions = {
+  httpOnly: true,
+  secure: config.env === 'production',
+  sameSite: 'lax',
+  path: `/${API_PREFIX}/auth`,
+};
 
-function refreshCookie(req: Request): string {
+function refreshCookie(req: Request): string | undefined {
   const token: unknown = req.cookies?.[REFRESH_COOKIE];
-  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw unauthenticated();
-  return token;
+  return typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : undefined;
 }
 
 function withRefreshCookie<T>(
@@ -29,13 +33,15 @@ function withRefreshCookie<T>(
   }: { result: T; refreshToken: string; refreshExpiresAt: Date },
 ) {
   res.cookie(REFRESH_COOKIE, refreshToken, {
-    httpOnly: true,
-    secure: config.env === 'production',
-    sameSite: 'lax',
-    path: `/${API_PREFIX}/auth`,
+    ...refreshCookieOptions,
     expires: refreshExpiresAt,
   });
   return result;
+}
+
+async function logout(req: Request, res: Response): Promise<void> {
+  await authService.logout(refreshCookie(req));
+  res.clearCookie(REFRESH_COOKIE, refreshCookieOptions);
 }
 
 /** Email or username + password → access token; sets the refresh cookie. */
@@ -68,8 +74,10 @@ route(authRouter, {
   path: '/auth/logout',
   name: 'logout',
   tag,
+  public: true,
+  security: ['cookie'],
   status: 204,
-  handler: () => notImplemented('FR-AUTH-01'),
+  handler: logout,
 });
 
 /** name, email, phone, password, inviteCode */

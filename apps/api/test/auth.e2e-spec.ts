@@ -4,7 +4,7 @@ import { createApp } from '../src/app';
 import { hashSecret } from '../src/common/utils/hash';
 import { prisma } from '../src/prisma';
 
-describe('Auth refresh (FR-AUTH-05)', () => {
+describe('Auth sessions (FR-AUTH-05)', () => {
   const app = createApp();
   const password = 'refresh e2e test password';
   let passwordHash: string;
@@ -28,7 +28,12 @@ describe('Auth refresh (FR-AUTH-05)', () => {
       .send({ identifier: username, password })
       .expect(200);
     const [header] = login.get('Set-Cookie') ?? [];
-    return { userId: user.id, cookie: header.split(';')[0], accessToken: login.body.accessToken };
+    return {
+      userId: user.id,
+      username,
+      cookie: header.split(';')[0],
+      accessToken: login.body.accessToken,
+    };
   }
 
   it('rotates a refresh token once when two requests race', async () => {
@@ -75,5 +80,20 @@ describe('Auth refresh (FR-AUTH-05)', () => {
     const sessions = await prisma.refreshToken.findMany({ where: { userId: session.userId } });
     expect(sessions).toHaveLength(1);
     expect(sessions[0].revokedAt).toBeNull();
+  });
+
+  it('logs out the current session and leaves another session for the same account usable', async () => {
+    const session = await signInCashier();
+    const otherLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: session.username, password })
+      .expect(200);
+    const [otherHeader] = otherLogin.get('Set-Cookie') ?? [];
+
+    const logout = () => request(app).post('/api/v1/auth/logout').set('Cookie', session.cookie);
+    await logout().expect(204, '');
+    await logout().expect(204, '');
+    await refresh(session.cookie).expect(401);
+    await refresh(otherHeader.split(';')[0]).expect(200);
   });
 });

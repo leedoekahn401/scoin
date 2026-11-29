@@ -83,7 +83,8 @@ export class AuthService {
     return { result, refreshToken, refreshExpiresAt };
   }
 
-  async refresh(token: string) {
+  async refresh(token: string | undefined) {
+    if (!token) throw unauthenticated();
     const tokenHash = hashRefreshToken(token);
     return this.prisma.$transaction(async (tx) => {
       const now = new Date();
@@ -102,6 +103,15 @@ export class AuthService {
 
       const { accessToken, refreshToken, refreshExpiresAt } = await this.issueSession(tx, user);
       return { result: { accessToken }, refreshToken, refreshExpiresAt };
+    });
+  }
+
+  async logout(token: string | undefined): Promise<void> {
+    if (!token) return;
+
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash: hashRefreshToken(token), revokedAt: null },
+      data: { revokedAt: new Date() },
     });
   }
 

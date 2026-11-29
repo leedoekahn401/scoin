@@ -43,6 +43,7 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
   const tokens = new TokenStore();
   const root = baseUrl.replace(/\/$/, '');
   let refreshInFlight: Promise<boolean> | undefined;
+  let logoutInFlight: Promise<void> | undefined;
 
   async function refreshAccessToken(): Promise<boolean> {
     try {
@@ -61,6 +62,16 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
     return (refreshInFlight ??= refreshAccessToken().finally(() => {
       refreshInFlight = undefined;
     }));
+  }
+
+  async function logout(): Promise<void> {
+    try {
+      // Wait for the browser to process a replacement cookie before revoking the session.
+      await refreshInFlight;
+      await request('POST', '/auth/logout', { noRefresh: true });
+    } finally {
+      tokens.clearAccess();
+    }
   }
 
   async function request<T>(
@@ -92,8 +103,9 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
       throw new ApiError(ErrorCode.NETWORK_ERROR, 'Network unreachable', 0);
     }
 
-    if (res.status === 401 && !options.kiosk && !options.noRefresh && path !== '/auth/login') {
-      if ((tokens.access && tokens.access !== accessToken) || (await refresh())) {
+    if (res.status === 401 && !options.kiosk && !options.noRefresh && !logoutInFlight) {
+      const renewed = (tokens.access && tokens.access !== accessToken) || (await refresh());
+      if (renewed && !logoutInFlight) {
         return request<T>(method, path, { ...options, noRefresh: true });
       }
       tokens.clearAccess();
@@ -232,13 +244,10 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
         tokens.setAccess(result.accessToken);
         return result;
       },
-      logout: async () => {
-        try {
-          await post('/auth/logout');
-        } finally {
-          tokens.clearAccess();
-        }
-      },
+      logout: () =>
+        (logoutInFlight ??= logout().finally(() => {
+          logoutInFlight = undefined;
+        })),
       me: () => get('/me'),
       updateMe: (dto) => patch('/me', dto),
       changePassword: (dto) => post('/me/password', dto),
