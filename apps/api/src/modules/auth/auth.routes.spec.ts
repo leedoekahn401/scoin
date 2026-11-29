@@ -1,4 +1,5 @@
 import { SESSION_IDLE_MINUTES } from '@schoolcoin/types';
+import cookieParser from 'cookie-parser';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { createHmac } from 'node:crypto';
@@ -9,7 +10,11 @@ import { config } from '../../config';
 import { prisma } from '../../prisma';
 import { authRouter } from './auth.routes';
 
-const app = express().use(express.json()).use('/api/v1', authRouter).use(errorHandler);
+const app = express()
+  .use(cookieParser())
+  .use(express.json())
+  .use('/api/v1', authRouter)
+  .use(errorHandler);
 const user = {
   id: '11111111-1111-4111-8111-111111111111',
   role: 'CASHIER',
@@ -172,4 +177,80 @@ describe('POST /api/v1/auth/login', () => {
     await request(app).post('/api/v1/auth/login').send({ identifier: ' ', password }).expect(400);
     expect(lookup).not.toHaveBeenCalled();
   });
+});
+
+describe('POST /api/v1/auth/refresh', () => {
+  const cookie = `refresh_token=${'a'.repeat(43)}`;
+
+  it('replaces the cookie and rejects reuse of the original token', async () => {
+    const transaction = jest
+      .spyOn(prisma, '$transaction')
+      .mockImplementation(async (work) => work(prisma));
+    const revoke = jest
+      .spyOn(prisma.refreshToken, 'updateMany')
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    jest.spyOn(prisma.refreshToken, 'findUniqueOrThrow').mockResolvedValue({
+      id: user.id,
+      userId: user.id,
+      tokenHash: '',
+      expiresAt: user.createdAt,
+      createdAt: user.createdAt,
+      revokedAt: null,
+      ...{ user },
+    });
+    const create = jest.spyOn(prisma.refreshToken, 'create').mockResolvedValue({
+      id: user.id,
+      userId: user.id,
+      tokenHash: '',
+      expiresAt: user.createdAt,
+      createdAt: user.createdAt,
+      revokedAt: null,
+    });
+
+    const response = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(response.body).toEqual({ accessToken: expect.any(String) });
+    expect(jwt.verify(response.body.accessToken, config.jwt.accessSecret)).toMatchObject({
+      sub: user.id,
+      role: user.role,
+    });
+    const [newCookie] = response.get('Set-Cookie') ?? [];
+    expect(newCookie).toContain('HttpOnly');
+    expect(newCookie).not.toContain(cookie);
+    expect(revoke).toHaveBeenCalledWith({
+      where: {
+        tokenHash: createHmac('sha256', config.jwt.refreshSecret)
+          .update('a'.repeat(43))
+          .digest('hex'),
+        revokedAt: null,
+        expiresAt: { gt: expect.any(Date) },
+      },
+      data: { revokedAt: expect.any(Date) },
+    });
+
+    const reused = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', cookie)
+      .expect(401);
+    expect(reused.body.error.code).toBe('UNAUTHENTICATED');
+    expect(reused.get('Set-Cookie')).toBeUndefined();
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['', 'refresh_token=invalid'])(
+    'rejects missing or malformed cookies before opening a transaction (%s)',
+    async (value) => {
+      const transaction = jest.spyOn(prisma, '$transaction');
+      const response = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', value)
+        .expect(401);
+      expect(response.body.error.code).toBe('UNAUTHENTICATED');
+      expect(transaction).not.toHaveBeenCalled();
+    },
+  );
 });

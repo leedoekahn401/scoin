@@ -42,8 +42,9 @@ function buildQuery(query?: Query): string {
 export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoinApi {
   const tokens = new TokenStore();
   const root = baseUrl.replace(/\/$/, '');
+  let refreshInFlight: Promise<boolean> | undefined;
 
-  async function refresh(): Promise<boolean> {
+  async function refreshAccessToken(): Promise<boolean> {
     try {
       const res = await fetch(`${root}/auth/refresh`, { method: 'POST', credentials: 'include' });
       if (!res.ok) return false;
@@ -56,11 +57,18 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
     }
   }
 
+  function refresh(): Promise<boolean> {
+    return (refreshInFlight ??= refreshAccessToken().finally(() => {
+      refreshInFlight = undefined;
+    }));
+  }
+
   async function request<T>(
     method: string,
     path: string,
     options: RequestOptions = {},
   ): Promise<T> {
+    const accessToken = options.kiosk ? null : tokens.access;
     const headers: Record<string, string> = {
       Accept: options.text ? 'text/csv' : 'application/json',
     };
@@ -68,8 +76,8 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
     if (options.kiosk) {
       if (kioskKey) headers['X-Kiosk-Key'] = kioskKey;
       if (tokens.kiosk) headers['X-Kiosk-Session'] = tokens.kiosk;
-    } else if (tokens.access) {
-      headers.Authorization = `Bearer ${tokens.access}`;
+    } else if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
     }
 
     let res: Response;
@@ -85,7 +93,9 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
     }
 
     if (res.status === 401 && !options.kiosk && !options.noRefresh && path !== '/auth/login') {
-      if (await refresh()) return request<T>(method, path, { ...options, noRefresh: true });
+      if ((tokens.access && tokens.access !== accessToken) || (await refresh())) {
+        return request<T>(method, path, { ...options, noRefresh: true });
+      }
       tokens.clearAccess();
     }
 

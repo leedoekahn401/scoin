@@ -1,5 +1,6 @@
 import { API_PREFIX, PERMISSIONS, RULES } from '@schoolcoin/types';
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
+import { unauthenticated } from '../../common/errors/http-errors';
 import { currentUser } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
@@ -11,12 +12,23 @@ import { loginSchema } from './dto/login.dto';
 export const authRouter = Router();
 const tag = 'auth';
 const LOGIN_LIMIT = RULES.RATE_LIMIT_LOGIN;
+const REFRESH_COOKIE = 'refresh_token';
 
-function sendLoginResult(
+function refreshCookie(req: Request): string {
+  const token: unknown = req.cookies?.[REFRESH_COOKIE];
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw unauthenticated();
+  return token;
+}
+
+function withRefreshCookie<T>(
   res: Response,
-  { result, refreshToken, refreshExpiresAt }: Awaited<ReturnType<typeof authService.login>>,
+  {
+    result,
+    refreshToken,
+    refreshExpiresAt,
+  }: { result: T; refreshToken: string; refreshExpiresAt: Date },
 ) {
-  res.cookie('refresh_token', refreshToken, {
+  res.cookie(REFRESH_COOKIE, refreshToken, {
     httpOnly: true,
     secure: config.env === 'production',
     sameSite: 'lax',
@@ -36,7 +48,7 @@ route(authRouter, {
   throttle: LOGIN_LIMIT,
   body: loginSchema,
   status: 200,
-  handler: async (req, res) => sendLoginResult(res, await authService.login(req.body)),
+  handler: async (req, res) => withRefreshCookie(res, await authService.login(req.body)),
 });
 
 route(authRouter, {
@@ -45,8 +57,10 @@ route(authRouter, {
   name: 'refresh',
   tag,
   public: true,
+  security: ['cookie'],
   status: 200,
-  handler: () => notImplemented('FR-AUTH-05'),
+  handler: async (req, res) =>
+    withRefreshCookie(res, await authService.refresh(refreshCookie(req))),
 });
 
 route(authRouter, {

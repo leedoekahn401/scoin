@@ -8,7 +8,7 @@ import {
   type Me,
 } from '@schoolcoin/types';
 import jwt from 'jsonwebtoken';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { unauthenticated } from '../../common/errors/http-errors';
 import { verifySecret } from '../../common/utils/hash';
 import { z } from '../../common/zod';
@@ -49,6 +49,10 @@ function toMe(user: Prisma.UserGetPayload<{ select: typeof profileSelect }>): Me
   };
 }
 
+function hashRefreshToken(token: string): string {
+  return createHmac('sha256', config.jwt.refreshSecret).update(token).digest('hex');
+}
+
 /** BE-1 — login, refresh, logout, register-parent, reset. */
 export class AuthService {
   constructor(private readonly prisma: PrismaClient) {}
@@ -71,24 +75,58 @@ export class AuthService {
       throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
     }
 
+    const { accessToken, expiresIn, refreshToken, refreshExpiresAt } = await this.issueSession(
+      this.prisma,
+      user,
+    );
+    const result: LoginResult = { accessToken, expiresIn, user: toMe(user) };
+    return { result, refreshToken, refreshExpiresAt };
+  }
+
+  async refresh(token: string) {
+    const tokenHash = hashRefreshToken(token);
+    return this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      // Claim the old token once, even when two requests race to refresh it.
+      const { count } = await tx.refreshToken.updateMany({
+        where: { tokenHash, revokedAt: null, expiresAt: { gt: now } },
+        data: { revokedAt: now },
+      });
+      if (!count) throw unauthenticated();
+
+      const { user } = await tx.refreshToken.findUniqueOrThrow({
+        where: { tokenHash },
+        select: { user: { select: { id: true, email: true, role: true, status: true } } },
+      });
+      if (user.status !== UserStatus.ACTIVE) throw unauthenticated();
+
+      const { accessToken, refreshToken, refreshExpiresAt } = await this.issueSession(tx, user);
+      return { result: { accessToken }, refreshToken, refreshExpiresAt };
+    });
+  }
+
+  private async issueSession(
+    db: Prisma.TransactionClient,
+    user: { id: string; email: string | null; role: Role },
+  ) {
     const expiresIn = config.jwt.accessTtlSeconds;
     const accessToken = jwt.sign(
       { sub: user.id, email: user.email ?? '', role: user.role },
       config.jwt.accessSecret,
-      { expiresIn },
+      { expiresIn, jwtid: randomUUID() },
     );
     const refreshToken = randomBytes(32).toString('base64url');
-    const tokenHash = createHmac('sha256', config.jwt.refreshSecret)
-      .update(refreshToken)
-      .digest('hex');
     const refreshExpiresAt = new Date(Date.now() + SESSION_IDLE_MINUTES[user.role] * 60_000);
 
-    await this.prisma.refreshToken.create({
-      data: { userId: user.id, tokenHash, expiresAt: refreshExpiresAt },
+    await db.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashRefreshToken(refreshToken),
+        expiresAt: refreshExpiresAt,
+      },
     });
 
-    const result = { accessToken, expiresIn, user: toMe(user) } satisfies LoginResult;
-    return { result, refreshToken, refreshExpiresAt };
+    return { accessToken, expiresIn, refreshToken, refreshExpiresAt };
   }
 
   async me(userId: string): Promise<Me> {
