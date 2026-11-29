@@ -234,3 +234,45 @@ describe('Auth profile (FR-AUTH-02, FR-NOT-04)', () => {
     });
   });
 });
+
+describe('Auth login lockout (FR-AUTH-06)', () => {
+  const app = createApp();
+  app.set('trust proxy', 'loopback');
+
+  afterAll(() => prisma.$disconnect());
+
+  it('counts five concurrent failures and allows login after the lock expires', async () => {
+    const username = `lockout-${randomUUID()}`;
+    const password = 'valid test password';
+    const user = await prisma.user.create({
+      data: {
+        username,
+        role: 'CASHIER',
+        fullName: 'Login Lockout Test',
+        passwordHash: await hashSecret(password),
+      },
+    });
+    const signIn = (value: string) =>
+      request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', '192.0.2.30')
+        .send({ identifier: username, password: value });
+
+    const failures = await Promise.all(Array.from({ length: 5 }, () => signIn('wrong password')));
+    expect(failures.map(({ status }) => status)).toEqual([401, 401, 401, 401, 401]);
+    const locked = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(locked.lockedUntil?.getTime()).toBeGreaterThan(Date.now());
+    const rejected = await signIn(password).expect(422);
+    expect(rejected.body.error).toMatchObject({
+      code: 'ACCOUNT_LOCKED',
+      details: { lockedUntil: locked.lockedUntil?.toISOString() },
+    });
+
+    await prisma.user.update({ where: { id: user.id }, data: { lockedUntil: new Date(0) } });
+    await signIn(password).expect(200);
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
+      failedLogins: 0,
+      lockedUntil: null,
+    });
+  });
+});

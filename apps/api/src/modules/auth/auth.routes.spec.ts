@@ -1,4 +1,4 @@
-import { SESSION_IDLE_MINUTES } from '@schoolcoin/types';
+import { RULES, SESSION_IDLE_MINUTES } from '@schoolcoin/types';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -256,8 +256,11 @@ describe('POST /api/v1/auth/login', () => {
     expect(expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + ttl);
   });
 
-  it('rejects an incorrect password without issuing a session', async () => {
-    jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ ...user, passwordHash });
+  it('persists the failed attempt without issuing a session', async () => {
+    const account = { ...user, passwordHash, failedLogins: 2 };
+    mockAccountTransaction(account);
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(account);
+    const update = jest.spyOn(prisma.user, 'update').mockResolvedValue(account);
     const createRefresh = jest.spyOn(prisma.refreshToken, 'create');
     const response = await request(app)
       .post('/api/v1/auth/login')
@@ -267,6 +270,74 @@ describe('POST /api/v1/auth/login', () => {
     expect(response.body.error.code).toBe('INVALID_CREDENTIALS');
     expect(response.get('Set-Cookie')).toBeUndefined();
     expect(createRefresh).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith({
+      where: { id: account.id },
+      data: { failedLogins: 3, lockedUntil: null },
+    });
+  });
+
+  it('locks for 15 minutes on the fifth wrong password', async () => {
+    const account = { ...user, passwordHash, failedLogins: RULES.LOGIN_MAX_ATTEMPTS - 1 };
+    mockAccountTransaction(account);
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(account);
+    const update = jest.spyOn(prisma.user, 'update').mockResolvedValue(account);
+    const started = Date.now();
+    const response = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: user.username, password: 'wrong password' })
+      .expect(401);
+
+    expect(response.body.error.code).toBe('INVALID_CREDENTIALS');
+    expect(update).toHaveBeenCalledWith({
+      where: { id: user.id },
+      data: { failedLogins: 0, lockedUntil: expect.any(Date) },
+    });
+    const expiry = update.mock.calls[0][0].data.lockedUntil as Date;
+    expect(expiry.getTime()).toBeGreaterThanOrEqual(started + 15 * 60_000);
+    expect(expiry.getTime()).toBeLessThanOrEqual(Date.now() + 15 * 60_000);
+  });
+
+  it('rejects a correct password if a concurrent attempt has locked the account', async () => {
+    const lockedUntil = new Date(Date.now() + 15 * 60_000);
+    mockAccountTransaction({ ...user, passwordHash, lockedUntil });
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ ...user, passwordHash });
+    const update = jest.spyOn(prisma.user, 'update');
+    const createRefresh = jest.spyOn(prisma.refreshToken, 'create');
+    const response = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: user.username, password })
+      .expect(422);
+
+    expect(response.body.error).toMatchObject({
+      code: 'ACCOUNT_LOCKED',
+      details: { lockedUntil: lockedUntil.toISOString() },
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(createRefresh).not.toHaveBeenCalled();
+  });
+
+  it('allows a correct password after the lock expires and clears the counter', async () => {
+    const account = { ...user, passwordHash, failedLogins: 2, lockedUntil: new Date(0) };
+    mockAccountTransaction(account);
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(account);
+    const update = jest.spyOn(prisma.user, 'update').mockResolvedValue(account);
+    jest.spyOn(prisma.refreshToken, 'create').mockResolvedValue({
+      id: user.id,
+      userId: user.id,
+      tokenHash: '',
+      expiresAt: user.createdAt,
+      createdAt: user.createdAt,
+      revokedAt: null,
+    });
+
+    await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: user.username, password })
+      .expect(200);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: user.id },
+      data: { failedLogins: 0, lockedUntil: null },
+    });
   });
 
   it('rejects a blank identifier before looking up a user', async () => {

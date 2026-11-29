@@ -74,6 +74,12 @@ function invalidResetToken() {
   return ruleViolation('RESET_TOKEN_INVALID', 'The password reset token is invalid or expired');
 }
 
+function accountLocked(lockedUntil: Date) {
+  return ruleViolation('ACCOUNT_LOCKED', 'The account is temporarily locked', {
+    lockedUntil: lockedUntil.toISOString(),
+  });
+}
+
 type AuthAccount = {
   id: string;
   email: string | null;
@@ -81,12 +87,14 @@ type AuthAccount = {
   status: UserStatus;
   passwordHash: string;
   emailPrefs: Prisma.JsonValue;
+  failedLogins: number;
+  lockedUntil: Date | null;
 };
 
 async function lockAuthAccount(tx: Prisma.TransactionClient, id: string) {
   // Lock the account before touching its tokens so reset and session issuance can serialize safely.
   const [user] = await tx.$queryRaw<AuthAccount[]>`
-    SELECT "id", "email", "role"::text AS "role", "status"::text AS "status", "passwordHash", "emailPrefs"
+    SELECT "id", "email", "role"::text AS "role", "status"::text AS "status", "passwordHash", "emailPrefs", "failedLogins", "lockedUntil"
     FROM "users" WHERE "id" = ${id} FOR NO KEY UPDATE`;
   return user;
 }
@@ -102,33 +110,62 @@ export class AuthService {
       where: byEmail
         ? { email: identifier, role: { not: Role.CASHIER } }
         : { username: identifier, role: Role.CASHIER },
-      select: { ...profileSelect, passwordHash: true },
+      select: { ...profileSelect, passwordHash: true, lockedUntil: true },
     });
 
-    if (
-      !user ||
-      user.status !== UserStatus.ACTIVE ||
-      !(await verifySecret(user.passwordHash, dto.password))
-    ) {
+    if (!user || user.status !== UserStatus.ACTIVE) {
       throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
     }
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw accountLocked(user.lockedUntil);
+    const passwordMatches = await verifySecret(user.passwordHash, dto.password);
 
-    return this.prisma.$transaction(async (tx) => {
+    const attempt = await this.prisma.$transaction(async (tx) => {
       const current = await lockAuthAccount(tx, user.id);
       if (
         !current ||
         current.status !== UserStatus.ACTIVE ||
         current.passwordHash !== user.passwordHash
       ) {
-        throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
+        return { kind: 'invalid' } as const;
+      }
+      const now = new Date();
+      if (current.lockedUntil && current.lockedUntil > now) {
+        return { kind: 'locked', lockedUntil: current.lockedUntil } as const;
+      }
+      if (!passwordMatches) {
+        const failedLogins = (current.lockedUntil ? 0 : current.failedLogins) + 1;
+        const lockAccount = failedLogins >= RULES.LOGIN_MAX_ATTEMPTS;
+        await tx.user.update({
+          where: { id: current.id },
+          data: {
+            failedLogins: lockAccount ? 0 : failedLogins,
+            lockedUntil: lockAccount
+              ? new Date(now.getTime() + RULES.LOGIN_LOCK_MINUTES * 60_000)
+              : null,
+          },
+        });
+        return { kind: 'invalid' } as const;
+      }
+
+      if (current.failedLogins || current.lockedUntil) {
+        await tx.user.update({
+          where: { id: current.id },
+          data: { failedLogins: 0, lockedUntil: null },
+        });
       }
       const { accessToken, expiresIn, refreshToken, refreshExpiresAt } = await this.issueSession(
         tx,
         current,
       );
       const result: LoginResult = { accessToken, expiresIn, user: toMe({ ...user, ...current }) };
-      return { result, refreshToken, refreshExpiresAt };
+      return { kind: 'success', session: { result, refreshToken, refreshExpiresAt } } as const;
     });
+
+    // Throw after the transaction commits so a failed login still persists its counter.
+    if (attempt.kind === 'locked') throw accountLocked(attempt.lockedUntil);
+    if (attempt.kind === 'invalid')
+      throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
+    return attempt.session;
   }
 
   async refresh(token: string | undefined) {
