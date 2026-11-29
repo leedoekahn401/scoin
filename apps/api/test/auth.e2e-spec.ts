@@ -96,4 +96,33 @@ describe('Auth sessions (FR-AUTH-05)', () => {
     await refresh(session.cookie).expect(401);
     await refresh(otherHeader.split(';')[0]).expect(200);
   });
+
+  it('replaces a preset parent password and allows login with the new one', async () => {
+    const email = `preset-${randomUUID()}@example.test`;
+    const newPassword = 'new parent password';
+    const parent = await prisma.user.create({
+      data: {
+        email,
+        fullName: 'Preset Parent',
+        role: 'PARENT',
+        passwordHash,
+        mustChangePassword: true,
+      },
+    });
+    const signIn = (value: string) =>
+      request(app).post('/api/v1/auth/login').send({ identifier: email, password: value });
+    const login = await signIn(password).expect(200);
+
+    await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .send({ currentPassword: password, newPassword })
+      .expect(204, '');
+
+    expect(await prisma.user.findUnique({ where: { id: parent.id } })).toMatchObject({
+      mustChangePassword: false,
+    });
+    await signIn(password).expect(401);
+    await signIn(newPassword).expect(200);
+  });
 });

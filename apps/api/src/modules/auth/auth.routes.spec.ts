@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { errorHandler } from '../../common/http/error-handler';
-import { hashSecret } from '../../common/utils/hash';
+import { hashSecret, verifySecret } from '../../common/utils/hash';
 import { config } from '../../config';
 import { prisma } from '../../prisma';
 import { authRouter } from './auth.routes';
@@ -292,4 +292,64 @@ describe('POST /api/v1/auth/logout', () => {
       expect(revoke).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('POST /api/v1/auth/change-password', () => {
+  const path = '/api/v1/auth/change-password';
+  const currentPassword = 'temporary password';
+  const newPassword = 'replacement password';
+  const token = jwt.sign({ sub: user.id, role: user.role }, config.jwt.accessSecret, {
+    expiresIn: '1m',
+  });
+  let passwordHash: string;
+
+  beforeAll(async () => {
+    passwordHash = await hashSecret(currentPassword);
+  });
+
+  it('changes only the signed-in account and clears its temporary-password flag', async () => {
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ ...user, passwordHash });
+    const update = jest.spyOn(prisma.user, 'updateMany').mockResolvedValue({ count: 1 });
+
+    await request(app)
+      .post(path)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ currentPassword, newPassword, userId: 'other-user' })
+      .expect(204, '');
+
+    const { where, data } = update.mock.calls[0][0];
+    expect(where).toEqual({ id: user.id, status: 'ACTIVE', passwordHash });
+    expect(data.mustChangePassword).toBe(false);
+    expect(await verifySecret(data.passwordHash as string, newPassword)).toBe(true);
+  });
+
+  it.each([
+    { current: 'wrong password', newValue: newPassword, status: 401, error: 'INVALID_CREDENTIALS' },
+    { current: currentPassword, newValue: 'short', status: 400, error: 'VALIDATION_FAILED' },
+    {
+      current: currentPassword,
+      newValue: currentPassword,
+      status: 400,
+      error: 'VALIDATION_FAILED',
+    },
+  ])(
+    'rejects invalid password input with $error before updating',
+    async ({ current, newValue, status, error }) => {
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ ...user, passwordHash });
+      const update = jest.spyOn(prisma.user, 'updateMany');
+      const response = await request(app)
+        .post(path)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ currentPassword: current, newPassword: newValue })
+        .expect(status);
+      expect(response.body.error.code).toBe(error);
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('requires authentication before checking the current password', async () => {
+    const lookup = jest.spyOn(prisma.user, 'findUnique');
+    await request(app).post(path).send({ currentPassword, newPassword }).expect(401);
+    expect(lookup).not.toHaveBeenCalled();
+  });
 });

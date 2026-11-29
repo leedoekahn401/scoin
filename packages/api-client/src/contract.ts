@@ -113,7 +113,7 @@ export interface AuthApi {
   me(): Promise<Me>;
   /** PATCH /me */
   updateMe(dto: UpdateMeDto): Promise<Me>;
-  /** POST /me/password */
+  /** POST /auth/change-password */
   changePassword(dto: ChangePasswordDto): Promise<void>;
   /** POST /auth/register-parent */
   registerParent(dto: RegisterParentDto): Promise<LoginResult>;

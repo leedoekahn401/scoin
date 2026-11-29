@@ -103,20 +103,25 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
       throw new ApiError(ErrorCode.NETWORK_ERROR, 'Network unreachable', 0);
     }
 
-    if (res.status === 401 && !options.kiosk && !options.noRefresh && !logoutInFlight) {
-      const renewed = (tokens.access && tokens.access !== accessToken) || (await refresh());
-      if (renewed && !logoutInFlight) {
-        return request<T>(method, path, { ...options, noRefresh: true });
-      }
-      tokens.clearAccess();
-    }
-
     if (!res.ok) {
       let body: ApiErrorBody | null = null;
       try {
         body = (await res.json()) as ApiErrorBody;
       } catch {
         // Non-JSON error page (proxy, crash): fall through to a generic code.
+      }
+      if (
+        res.status === 401 &&
+        body?.error?.code !== ErrorCode.INVALID_CREDENTIALS &&
+        !options.kiosk &&
+        !options.noRefresh &&
+        !logoutInFlight
+      ) {
+        const renewed = (tokens.access && tokens.access !== accessToken) || (await refresh());
+        if (renewed && !logoutInFlight) {
+          return request<T>(method, path, { ...options, noRefresh: true });
+        }
+        tokens.clearAccess();
       }
       const code =
         body?.error?.code ??
@@ -250,7 +255,7 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
         })),
       me: () => get('/me'),
       updateMe: (dto) => patch('/me', dto),
-      changePassword: (dto) => post('/me/password', dto),
+      changePassword: (dto) => post('/auth/change-password', dto),
       registerParent: async (dto) => {
         const result = await request<Awaited<ReturnType<SchoolCoinApi['auth']['login']>>>(
           'POST',

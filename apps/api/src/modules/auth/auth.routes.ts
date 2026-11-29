@@ -5,6 +5,7 @@ import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
 import { config } from '../../config';
 import { authService } from './auth.service';
+import { changePasswordSchema } from './dto/change-password.dto';
 import { loginSchema } from './dto/login.dto';
 
 /** BE-1 — FR-AUTH-01…06 */
@@ -78,6 +79,17 @@ route(authRouter, {
   security: ['cookie'],
   status: 204,
   handler: logout,
+});
+
+route(authRouter, {
+  method: 'post',
+  path: '/auth/change-password',
+  name: 'changePassword',
+  tag,
+  roles: PERMISSIONS.SELF_PROFILE,
+  body: changePasswordSchema,
+  status: 204,
+  handler: (req) => authService.changePassword(currentUser(req).id, req.body),
 });
 
 /** name, email, phone, password, inviteCode */

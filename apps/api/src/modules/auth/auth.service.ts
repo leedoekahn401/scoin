@@ -3,14 +3,15 @@ import {
   Role,
   SESSION_IDLE_MINUTES,
   UserStatus,
+  type ChangePasswordDto,
   type LoginDto,
   type LoginResult,
   type Me,
 } from '@schoolcoin/types';
 import jwt from 'jsonwebtoken';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { unauthenticated } from '../../common/errors/http-errors';
-import { verifySecret } from '../../common/utils/hash';
+import { badRequest, unauthenticated } from '../../common/errors/http-errors';
+import { hashSecret, verifySecret } from '../../common/utils/hash';
 import { z } from '../../common/zod';
 import { config } from '../../config';
 import { prisma } from '../../prisma';
@@ -113,6 +114,30 @@ export class AuthService {
       where: { tokenHash: hashRefreshToken(token), revokedAt: null },
       data: { revokedAt: new Date() },
     });
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { status: true, passwordHash: true },
+    });
+    if (!user || user.status !== UserStatus.ACTIVE) throw unauthenticated();
+    if (!(await verifySecret(user.passwordHash, dto.currentPassword))) {
+      throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
+    }
+    if (dto.newPassword === dto.currentPassword) {
+      throw badRequest('The new password must differ from the current password', {
+        field: 'newPassword',
+      });
+    }
+
+    const passwordHash = await hashSecret(dto.newPassword);
+    // Keep a concurrent password change or account deactivation from being overwritten.
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, status: UserStatus.ACTIVE, passwordHash: user.passwordHash },
+      data: { passwordHash, mustChangePassword: false },
+    });
+    if (!count) throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
   }
 
   private async issueSession(
