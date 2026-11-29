@@ -130,6 +130,7 @@ describe('Auth sessions (FR-AUTH-05)', () => {
 
 describe('Auth password recovery (FR-AUTH-03)', () => {
   const app = createApp();
+  app.set('trust proxy', 'loopback');
 
   afterEach(() => jest.restoreAllMocks());
   afterAll(() => prisma.$disconnect());
@@ -154,5 +155,42 @@ describe('Auth password recovery (FR-AUTH-03)', () => {
     expect(records).toHaveLength(1);
     expect(records[0].tokenHash).toBe(createHash('sha256').update(token).digest('hex'));
     expect(records[0].usedAt).toBeNull();
+  });
+
+  it('accepts only one concurrent reset and revokes older links and refresh cookies', async () => {
+    const email = `reset-${randomUUID()}@example.test`;
+    const originalPassword = 'original test password';
+    const passwords = ['first test password', 'second test password'];
+    await prisma.user.create({
+      data: {
+        email,
+        fullName: 'Reset Test Parent',
+        role: 'PARENT',
+        passwordHash: await hashSecret(originalPassword),
+      },
+    });
+    const signIn = (password: string) =>
+      request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', '192.0.2.20')
+        .send({ identifier: email, password });
+    const login = await signIn(originalPassword).expect(200);
+    const [cookie] = login.get('Set-Cookie') ?? [];
+    const send = jest.spyOn(mailService, 'send').mockResolvedValue(undefined);
+    for (let i = 0; i < 2; i += 1) {
+      await request(app).post('/api/v1/auth/forgot-password').send({ email }).expect(204);
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+    const tokens = send.mock.calls.map(([, , html]) => html.match(/\?token=([A-Za-z0-9_-]+)/)![1]);
+    const reset = (token: string, password: string) =>
+      request(app).post('/api/v1/auth/reset-password').send({ token, password });
+
+    const results = await Promise.all(tokens.map((token, index) => reset(token, passwords[index])));
+    expect(results.map(({ status }) => status).sort()).toEqual([204, 422]);
+    const winner = results.findIndex(({ status }) => status === 204);
+    await reset(tokens[winner], originalPassword).expect(422);
+    await signIn(originalPassword).expect(401);
+    await signIn(passwords[winner]).expect(200);
+    await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie.split(';')[0]).expect(401);
   });
 });

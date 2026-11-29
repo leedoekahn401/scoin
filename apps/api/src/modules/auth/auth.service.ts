@@ -9,10 +9,11 @@ import {
   type LoginDto,
   type LoginResult,
   type Me,
+  type ResetPasswordDto,
 } from '@schoolcoin/types';
 import jwt from 'jsonwebtoken';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { badRequest, unauthenticated } from '../../common/errors/http-errors';
+import { badRequest, ruleViolation, unauthenticated } from '../../common/errors/http-errors';
 import { hashSecret, verifySecret } from '../../common/utils/hash';
 import { z } from '../../common/zod';
 import { config } from '../../config';
@@ -61,6 +62,26 @@ function hashPasswordResetToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+function invalidResetToken() {
+  return ruleViolation('RESET_TOKEN_INVALID', 'The password reset token is invalid or expired');
+}
+
+type AuthAccount = {
+  id: string;
+  email: string | null;
+  role: Role;
+  status: UserStatus;
+  passwordHash: string;
+};
+
+async function lockAuthAccount(tx: Prisma.TransactionClient, id: string) {
+  // Lock the account before touching its tokens so reset and session issuance can serialize safely.
+  const [user] = await tx.$queryRaw<AuthAccount[]>`
+    SELECT "id", "email", "role"::text AS "role", "status"::text AS "status", "passwordHash"
+    FROM "users" WHERE "id" = ${id} FOR NO KEY UPDATE`;
+  return user;
+}
+
 /** BE-1 — login, refresh, logout, register-parent, reset. */
 export class AuthService {
   constructor(private readonly prisma: PrismaClient) {}
@@ -83,18 +104,36 @@ export class AuthService {
       throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
     }
 
-    const { accessToken, expiresIn, refreshToken, refreshExpiresAt } = await this.issueSession(
-      this.prisma,
-      user,
-    );
-    const result: LoginResult = { accessToken, expiresIn, user: toMe(user) };
-    return { result, refreshToken, refreshExpiresAt };
+    return this.prisma.$transaction(async (tx) => {
+      const current = await lockAuthAccount(tx, user.id);
+      if (
+        !current ||
+        current.status !== UserStatus.ACTIVE ||
+        current.passwordHash !== user.passwordHash
+      ) {
+        throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
+      }
+      const { accessToken, expiresIn, refreshToken, refreshExpiresAt } = await this.issueSession(
+        tx,
+        current,
+      );
+      const result: LoginResult = { accessToken, expiresIn, user: toMe({ ...user, ...current }) };
+      return { result, refreshToken, refreshExpiresAt };
+    });
   }
 
   async refresh(token: string | undefined) {
     if (!token) throw unauthenticated();
     const tokenHash = hashRefreshToken(token);
     return this.prisma.$transaction(async (tx) => {
+      const session = await tx.refreshToken.findUnique({
+        where: { tokenHash },
+        select: { userId: true },
+      });
+      if (!session) throw unauthenticated();
+      const user = await lockAuthAccount(tx, session.userId);
+      if (!user || user.status !== UserStatus.ACTIVE) throw unauthenticated();
+
       const now = new Date();
       // Claim the old token once, even when two requests race to refresh it.
       const { count } = await tx.refreshToken.updateMany({
@@ -102,12 +141,6 @@ export class AuthService {
         data: { revokedAt: now },
       });
       if (!count) throw unauthenticated();
-
-      const { user } = await tx.refreshToken.findUniqueOrThrow({
-        where: { tokenHash },
-        select: { user: { select: { id: true, email: true, role: true, status: true } } },
-      });
-      if (user.status !== UserStatus.ACTIVE) throw unauthenticated();
 
       const { accessToken, refreshToken, refreshExpiresAt } = await this.issueSession(tx, user);
       return { result: { accessToken }, refreshToken, refreshExpiresAt };
@@ -170,6 +203,43 @@ export class AuthService {
 
     // SMTP runs independently of the HTTP response so delivery cannot reveal account existence.
     void this.sendPasswordResetEmail(user.email, link, tokenHash);
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(dto.token)) throw invalidResetToken();
+
+    const tokenHash = hashPasswordResetToken(dto.token);
+    const reset = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+      select: { userId: true, usedAt: true, expiresAt: true },
+    });
+    if (!reset || reset.usedAt || reset.expiresAt <= new Date()) throw invalidResetToken();
+
+    const passwordHash = await hashSecret(dto.password);
+    await this.prisma.$transaction(async (tx) => {
+      const user = await lockAuthAccount(tx, reset.userId);
+      if (!user || user.status !== UserStatus.ACTIVE) throw invalidResetToken();
+
+      const now = new Date();
+      const { count } = await tx.passwordResetToken.updateMany({
+        where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (!count) throw invalidResetToken();
+
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash, mustChangePassword: false, failedLogins: 0, lockedUntil: null },
+      });
+      await tx.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: now },
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    });
   }
 
   private async sendPasswordResetEmail(email: string, link: URL, tokenHash: string): Promise<void> {

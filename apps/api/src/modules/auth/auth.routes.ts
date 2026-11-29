@@ -8,6 +8,7 @@ import { authService } from './auth.service';
 import { changePasswordSchema } from './dto/change-password.dto';
 import { forgotPasswordSchema } from './dto/forgot-password.dto';
 import { loginSchema } from './dto/login.dto';
+import { resetPasswordSchema } from './dto/reset-password.dto';
 
 /** BE-1 — FR-AUTH-01…06 */
 export const authRouter = Router();
@@ -122,8 +123,10 @@ route(authRouter, {
   name: 'resetPassword',
   tag,
   public: true,
+  throttle: LOGIN_LIMIT,
+  body: resetPasswordSchema,
   status: 204,
-  handler: () => notImplemented('FR-AUTH-03'),
+  handler: (req) => authService.resetPassword(req.body),
 });
 
 /** Profile and role of the signed-in user. */

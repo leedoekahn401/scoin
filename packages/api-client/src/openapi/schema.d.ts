@@ -1060,6 +1060,10 @@ export interface components {
       /** Format: email */
       email: string;
     };
+    ResetPasswordDto: {
+      token: string;
+      password: string;
+    };
     PosLookupDto: {
       /** @description Scanned card code */
       cardCode: string;
@@ -1250,7 +1254,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResetPasswordDto'];
+      };
+    };
     responses: {
       204: {
         headers: {

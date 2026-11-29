@@ -35,6 +35,11 @@ const user = {
 
 afterEach(() => jest.restoreAllMocks());
 
+function mockAccountTransaction(account: object) {
+  jest.spyOn(prisma, '$queryRaw').mockResolvedValue([account]);
+  return jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
+}
+
 describe('GET /api/v1/me', () => {
   const token = jwt.sign({ sub: user.id, role: user.role }, config.jwt.accessSecret, {
     expiresIn: '1m',
@@ -91,6 +96,7 @@ describe('POST /api/v1/auth/login', () => {
       username: null,
     },
   ] as const)('issues a session for $role', async ({ role, identifier, email, username }) => {
+    mockAccountTransaction({ ...user, role, email, username, passwordHash });
     const lookup = jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({
       ...user,
       role,
@@ -184,21 +190,18 @@ describe('POST /api/v1/auth/refresh', () => {
   const cookie = `refresh_token=${'a'.repeat(43)}`;
 
   it('replaces the cookie and rejects reuse of the original token', async () => {
-    const transaction = jest
-      .spyOn(prisma, '$transaction')
-      .mockImplementation(async (work) => work(prisma));
+    const transaction = mockAccountTransaction(user);
     const revoke = jest
       .spyOn(prisma.refreshToken, 'updateMany')
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 });
-    jest.spyOn(prisma.refreshToken, 'findUniqueOrThrow').mockResolvedValue({
+    jest.spyOn(prisma.refreshToken, 'findUnique').mockResolvedValue({
       id: user.id,
       userId: user.id,
       tokenHash: '',
       expiresAt: user.createdAt,
       createdAt: user.createdAt,
       revokedAt: null,
-      ...{ user },
     });
     const create = jest.spyOn(prisma.refreshToken, 'create').mockResolvedValue({
       id: user.id,
@@ -431,6 +434,78 @@ describe('POST /api/v1/auth/forgot-password', () => {
   it('rejects an invalid email before looking up an account', async () => {
     const lookup = jest.spyOn(prisma.user, 'findUnique');
     await request(app).post(path).send({ email: 'not-an-email' }).expect(400);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/v1/auth/reset-password', () => {
+  const path = '/api/v1/auth/reset-password';
+  const token = 'a'.repeat(43);
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const password = 'replacement password';
+  const reset = {
+    id: user.id,
+    userId: user.id,
+    tokenHash,
+    expiresAt: new Date('2099-01-01T00:00:00.000Z'),
+    usedAt: null,
+    createdAt: user.createdAt,
+  };
+
+  it('consumes the token, stores a new hash and revokes the other recovery links and refresh sessions', async () => {
+    mockAccountTransaction(user);
+    const lookup = jest.spyOn(prisma.passwordResetToken, 'findUnique').mockResolvedValue(reset);
+    const consume = jest
+      .spyOn(prisma.passwordResetToken, 'updateMany')
+      .mockResolvedValue({ count: 1 });
+    const update = jest.spyOn(prisma.user, 'update').mockResolvedValue(user);
+    const revoke = jest.spyOn(prisma.refreshToken, 'updateMany').mockResolvedValue({ count: 1 });
+
+    await request(app).post(path).send({ token, password }).expect(204, '');
+    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ where: { tokenHash } }));
+    expect(consume).toHaveBeenNthCalledWith(1, {
+      where: { tokenHash, usedAt: null, expiresAt: { gt: expect.any(Date) } },
+      data: { usedAt: expect.any(Date) },
+    });
+    const { where, data } = update.mock.calls[0][0];
+    expect(where).toEqual({ id: user.id });
+    expect(data).toMatchObject({ mustChangePassword: false, failedLogins: 0, lockedUntil: null });
+    expect(await verifySecret(data.passwordHash as string, password)).toBe(true);
+    expect(consume).toHaveBeenNthCalledWith(2, {
+      where: { userId: user.id, usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
+    expect(revoke).toHaveBeenCalledWith({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+  });
+
+  it.each([
+    { label: 'unknown', record: null },
+    { label: 'expired', record: { ...reset, expiresAt: new Date(0) } },
+    { label: 'used', record: { ...reset, usedAt: user.createdAt } },
+  ])('rejects a $label token', async ({ record }) => {
+    jest.spyOn(prisma.passwordResetToken, 'findUnique').mockResolvedValue(record);
+    const transaction = jest.spyOn(prisma, '$transaction');
+    const response = await request(app).post(path).send({ token, password }).expect(422);
+    expect(response.body.error.code).toBe('RESET_TOKEN_INVALID');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a token consumed while the password is being hashed', async () => {
+    mockAccountTransaction(user);
+    jest.spyOn(prisma.passwordResetToken, 'findUnique').mockResolvedValue(reset);
+    jest.spyOn(prisma.passwordResetToken, 'updateMany').mockResolvedValue({ count: 0 });
+    const update = jest.spyOn(prisma.user, 'update');
+    const response = await request(app).post(path).send({ token, password }).expect(422);
+    expect(response.body.error.code).toBe('RESET_TOKEN_INVALID');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a short password before querying the token', async () => {
+    const lookup = jest.spyOn(prisma.passwordResetToken, 'findUnique');
+    await request(app).post(path).send({ token, password: 'short' }).expect(400);
     expect(lookup).not.toHaveBeenCalled();
   });
 });
