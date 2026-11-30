@@ -324,6 +324,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/kiosk/cards/identify': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['kiosk_identify'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/kiosk/sessions': {
     parameters: {
       query?: never;
@@ -1074,6 +1090,18 @@ export interface components {
         CARD_LOCKED?: boolean;
       };
     };
+    KioskIdentifyDto: {
+      /** @description Scanned card code */
+      cardCode: string;
+    };
+    KioskSignInDto: {
+      /** @description Scanned card code */
+      cardCode: string;
+      pin: string;
+    };
+    CreateKioskDeviceDto: {
+      name: string;
+    };
     PosLookupDto: {
       /** @description Scanned card code */
       cardCode: string;
@@ -1499,6 +1527,27 @@ export interface operations {
       };
     };
   };
+  kiosk_identify: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KioskIdentifyDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   kiosk_signIn: {
     parameters: {
       query?: never;
@@ -1506,7 +1555,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KioskSignInDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -1574,7 +1627,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateKioskDeviceDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
