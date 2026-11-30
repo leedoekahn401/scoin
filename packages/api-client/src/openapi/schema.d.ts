@@ -1121,6 +1121,17 @@ export interface components {
     VoidOrderDto: {
       reason: string;
     };
+    KioskCreateRequestDto: {
+      amountCredits: number;
+      note?: string;
+    };
+    ApproveRequestDto: {
+      /** @description Defaults to the requested amount; the parent may change it */
+      amountCredits?: number;
+    };
+    DeclineRequestDto: {
+      reason?: string;
+    };
     CreateTopUpDto: {
       studentId: string;
       /** @description TOPUP_MIN_CREDITS–TOPUP_MAX_CREDITS (FR-TOP-01) */
@@ -2029,7 +2040,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KioskCreateRequestDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -2041,7 +2056,9 @@ export interface operations {
   };
   requests_list: {
     parameters: {
-      query?: never;
+      query?: {
+        status?: 'PENDING' | 'APPROVED' | 'DECLINED' | 'EXPIRED' | 'PAID';
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2065,7 +2082,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApproveRequestDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -2084,7 +2105,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeclineRequestDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
