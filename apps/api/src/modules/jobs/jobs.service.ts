@@ -9,8 +9,13 @@ export class JobsService {
   /** PENDING top-ups past expiresAt → EXPIRED; push the SSE event (FR-TOP-09). */
   async expireTopUps() {}
 
-  /** PENDING or APPROVED requests older than 7 days → EXPIRED (FR-REQ-04). */
-  async expireRequests() {}
+  /** PENDING or APPROVED requests past expiresAt (7 days) → EXPIRED (FR-REQ-04). */
+  async expireRequests(now: Date = new Date()) {
+    await this.prisma.creditRequest.updateMany({
+      where: { status: { in: ['PENDING', 'APPROVED'] }, expiresAt: { lte: now } },
+      data: { status: 'EXPIRED' },
+    });
+  }
 
   /** Balance vs ledger sum for every wallet; log and email the admin on mismatch (FR-WAL-05). */
   async consistencyCheck() {}

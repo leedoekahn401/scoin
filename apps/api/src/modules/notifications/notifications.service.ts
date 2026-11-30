@@ -1,9 +1,62 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type { CreditRequest } from '@schoolcoin/types';
+import { config } from '../../config';
 import { prisma } from '../../prisma';
+import { emailPrefsSchema } from '../auth/dto/update-me.dto';
+import { mailService, type MailService } from './mail.service';
+
+const partialEmailPrefs = emailPrefsSchema.partial();
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+type CreditRequestRow = Prisma.CreditRequestGetPayload<{
+  include: { student: { select: { fullName: true } } };
+}>;
 
 /** BE-4 — in-app + email. */
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly mail: MailService,
+  ) {}
+
+  /** FR-REQ-01: in-app notice for each linked parent, written with the request. */
+  async newRequest(db: Prisma.TransactionClient, parentIds: string[], request: CreditRequestRow) {
+    await db.notification.createMany({
+      data: parentIds.map((userId) => ({
+        userId,
+        type: 'NEW_REQUEST',
+        title: 'Yêu cầu nạp xu mới',
+        body: `${request.student.fullName} xin ${request.amountCredits} xu.`,
+        data: { requestId: request.id, studentId: request.studentId },
+      })),
+    });
+  }
+
+  /**
+   * FR-NOT-03, FR-NOT-04: email each linked parent unless they turned NEW_REQUEST off.
+   * Best effort after commit: a mail outage must not undo the request or the in-app notice.
+   */
+  async emailNewRequest(request: CreditRequest): Promise<void> {
+    const links = await this.prisma.parentStudent.findMany({
+      where: { studentId: request.studentId },
+      select: { parent: { select: { email: true, emailPrefs: true } } },
+    });
+    const name = escapeHtml(request.studentName);
+    const note = request.note ? `<p>Lời nhắn: “${escapeHtml(request.note)}”</p>` : '';
+    const html = `<p>${name} xin ${request.amountCredits} xu.</p>${note}<p><a href="${config.appUrls.parent}/requests">Xem yêu cầu</a></p>`;
+    await Promise.all(
+      links.map(async ({ parent }) => {
+        if (!parent.email) return;
+        if (partialEmailPrefs.safeParse(parent.emailPrefs).data?.NEW_REQUEST === false) return;
+        try {
+          await this.mail.send(parent.email, `${request.studentName} xin nạp xu`, html);
+        } catch {
+          console.error('[notifications] Could not send the new request email');
+        }
+      }),
+    );
+  }
 
   /**
    * FR-CTL-02: alert the parents once when the balance drops below the student's threshold;
@@ -43,4 +96,4 @@ export class NotificationsService {
   }
 }
 
-export const notificationsService = new NotificationsService(prisma);
+export const notificationsService = new NotificationsService(prisma, mailService);

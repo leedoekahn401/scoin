@@ -1,8 +1,7 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import {
   RULES,
   type CreateKioskDeviceResult,
-  type CreditRequest,
   type KioskDevice,
   type KioskMe,
   type KioskSession,
@@ -15,18 +14,11 @@ import { randomToken, sha256 } from '../../common/utils/codes';
 import { startOfVnDay } from '../../common/utils/vn-day';
 import { prisma } from '../../prisma';
 import { findActiveCard } from '../cards/active-card';
+import { requestInclude, toCreditRequest } from '../requests/credit-request';
 import { verifyStudentPin } from '../students/student-pin';
 import { walletService, type WalletService } from '../wallet/wallet.service';
 
 const DAY_MS = 86_400_000;
-
-const requestInclude = {
-  student: { select: { fullName: true } },
-  decidedBy: { select: { fullName: true } },
-  topUp: { select: { id: true } },
-} satisfies Prisma.CreditRequestInclude;
-
-type RequestRow = Prisma.CreditRequestGetPayload<{ include: typeof requestInclude }>;
 
 /** Same shape as KioskCardInfo in @schoolcoin/api-client. */
 export interface KioskCardInfo {
@@ -197,24 +189,6 @@ export class KioskService {
       };
     });
   }
-}
-
-function toCreditRequest(r: RequestRow): CreditRequest {
-  return {
-    id: r.id,
-    studentId: r.studentId,
-    studentName: r.student.fullName,
-    amountCredits: r.amountCredits,
-    note: r.note,
-    status: r.status,
-    decidedById: r.decidedById,
-    decidedByName: r.decidedBy?.fullName ?? null,
-    decidedAt: r.decidedAt?.toISOString() ?? null,
-    declineReason: r.declineReason,
-    expiresAt: r.expiresAt.toISOString(),
-    createdAt: r.createdAt.toISOString(),
-    topUpId: r.topUp?.id ?? null,
-  };
 }
 
 export const kioskService = new KioskService(prisma, walletService);
