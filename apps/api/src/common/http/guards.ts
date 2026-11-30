@@ -1,3 +1,4 @@
+import { RULES } from '@schoolcoin/types';
 import type { RequestHandler } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { config } from '../../config';
@@ -9,11 +10,12 @@ import type { RouteSpec } from './route';
 /** Checks X-Kiosk-Key against registered, active kiosk devices. */
 export const kioskDevice: RequestHandler = async (req, _res, next) => {
   const key = req.header('x-kiosk-key');
-  if (!key) throw new AppError('UNAUTHENTICATED', 401, 'Missing kiosk key');
+  if (!key) throw new AppError('KIOSK_UNKNOWN', 401, 'Missing kiosk key');
 
   const device = await prisma.kioskDevice.findUnique({ where: { keyHash: sha256(key) } });
-  if (!device?.active) throw new AppError('UNAUTHENTICATED', 401, 'Unknown kiosk');
+  if (!device?.active) throw new AppError('KIOSK_UNKNOWN', 401, 'Unknown kiosk');
 
+  await prisma.kioskDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
   req.kioskDeviceId = device.id;
   next();
 };
@@ -21,18 +23,19 @@ export const kioskDevice: RequestHandler = async (req, _res, next) => {
 /** Requires a live student session (X-Kiosk-Session) on the calling kiosk. Use after kioskDevice. */
 export const kioskSession: RequestHandler = async (req, _res, next) => {
   const token = req.header('x-kiosk-session');
-  if (!token) throw new AppError('UNAUTHENTICATED', 401, 'Missing kiosk session');
+  if (!token) throw new AppError('KIOSK_SESSION_EXPIRED', 401, 'Missing kiosk session');
 
-  const session = await prisma.kioskSession.findUnique({ where: { tokenHash: sha256(token) } });
-  if (
-    !session ||
-    session.endedAt ||
-    session.deviceId !== req.kioskDeviceId ||
-    session.expiresAt < new Date()
-  ) {
-    throw new AppError('UNAUTHENTICATED', 401, 'Kiosk session expired');
-  }
+  // Conditional update: only a live session on this kiosk slides forward (B7: 2 minutes after last activity).
+  const now = new Date();
+  const tokenHash = sha256(token);
+  const { count } = await prisma.kioskSession.updateMany({
+    where: { tokenHash, deviceId: req.kioskDeviceId, endedAt: null, expiresAt: { gt: now } },
+    data: { expiresAt: new Date(now.getTime() + RULES.KIOSK_SESSION_MINUTES * 60_000) },
+  });
+  if (count === 0) throw new AppError('KIOSK_SESSION_EXPIRED', 401, 'Kiosk session expired');
 
+  const session = await prisma.kioskSession.findUniqueOrThrow({ where: { tokenHash } });
+  req.kioskSessionId = session.id;
   req.kioskStudentId = session.studentId;
   next();
 };

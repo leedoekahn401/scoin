@@ -6,6 +6,7 @@ declare global {
     interface Request {
       user?: AuthUser;
       kioskDeviceId?: string;
+      kioskSessionId?: string;
       kioskStudentId?: string;
     }
   }
