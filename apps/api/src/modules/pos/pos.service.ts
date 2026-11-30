@@ -1,4 +1,4 @@
-import { CardStatus, LedgerType, OrderStatus, Prisma, type PrismaClient } from '@prisma/client';
+import { LedgerType, OrderStatus, Prisma, type PrismaClient } from '@prisma/client';
 import {
   can,
   type CreateOrderDto,
@@ -11,12 +11,12 @@ import {
   ensureFound,
   forbidden,
   isUniqueViolation,
-  notFound,
   ruleViolation,
 } from '../../common/errors/http-errors';
 import type { AuthUser } from '../../common/http/auth';
 import { startOfVnDay, vnToday } from '../../common/utils/vn-day';
 import { prisma } from '../../prisma';
+import { findActiveCard } from '../cards/active-card';
 import {
   notificationsService,
   type NotificationsService,
@@ -84,7 +84,7 @@ export class PosService {
 
   /** FR-POS-04, NFR-PRV-02: only what the cashier needs to check the card holder. */
   async lookup(cardCode: string, now: Date = new Date()): Promise<PosLookupResult> {
-    const { student } = await this.activeCard(cardCode);
+    const { student } = await findActiveCard(this.prisma, cardCode);
     const wallet = ensureFound(
       await this.prisma.wallet.findUnique({ where: { studentId: student.id } }),
       'Wallet',
@@ -109,7 +109,7 @@ export class PosService {
     });
     if (existing) return this.replay(existing);
 
-    const { card, student } = await this.activeCard(dto.cardCode);
+    const { card, student } = await findActiveCard(this.prisma, dto.cardCode);
     const lines = await this.priceLines(dto.items);
     const total = lines.reduce((sum, l) => sum + l.unitPriceCredits * l.quantity, 0);
 
@@ -230,15 +230,6 @@ export class PosService {
 
     await this.alertLowBalance(order.studentId, balanceAfter);
     return toOrder(order);
-  }
-
-  private async activeCard(code: string) {
-    const card = await this.prisma.card.findUnique({ where: { code }, include: { student: true } });
-    if (!card) throw notFound('Card');
-    if (card.status !== CardStatus.ACTIVE || !card.student.active) {
-      throw ruleViolation('CARD_INACTIVE', 'This card cannot be used');
-    }
-    return { card, student: card.student };
   }
 
   /** ITEM_UNAVAILABLE unless every line is on sale today; prices are copied (BR-13). */

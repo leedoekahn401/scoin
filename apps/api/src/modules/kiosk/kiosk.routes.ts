@@ -1,14 +1,33 @@
 import { PERMISSIONS, RULES } from '@schoolcoin/types';
 import { Router } from 'express';
 import { kioskDevice, kioskStudentRoute } from '../../common/http/guards';
+import { idParam } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
+import { createKioskDeviceSchema, identifyCardSchema, kioskSignInSchema } from './dto/kiosk.dto';
+import { kioskService } from './kiosk.service';
 
 /** BE-4 — FR-KIO-01…06, FR-ADM-06, UC-10 */
 export const kioskRouter = Router();
 const tag = 'kiosk';
 
-/** {cardCode, pin} → session token; expires 2 minutes after last activity. */
+/** {cardCode} → name, class, photo, PIN state; greets the student before the PIN pad. */
+route(kioskRouter, {
+  method: 'post',
+  path: '/kiosk/cards/identify',
+  name: 'identify',
+  tag,
+  public: true,
+  guards: [kioskDevice],
+  security: ['kiosk-device'],
+  status: 200,
+  body: identifyCardSchema,
+  handler: (req) => kioskService.identify(req.body.cardCode),
+});
+
+/**
+ * {cardCode, pin} → session token; expires 2 minutes after last activity.
+ * 422 with CARD_INACTIVE, PIN_NOT_SET, PIN_INVALID or PIN_LOCKED.
+ */
 route(kioskRouter, {
   method: 'post',
   path: '/kiosk/sessions',
@@ -18,7 +37,8 @@ route(kioskRouter, {
   guards: [kioskDevice],
   security: ['kiosk-device'],
   throttle: RULES.RATE_LIMIT_KIOSK_PIN,
-  handler: () => notImplemented('FR-KIO-01'),
+  body: kioskSignInSchema,
+  handler: (req) => kioskService.signIn(req.kioskDeviceId!, req.body),
 });
 
 /** Balance, today's spending, daily limit, last 10 transactions, requests from 7 days. */
@@ -28,7 +48,7 @@ route(kioskRouter, {
   name: 'me',
   tag,
   ...kioskStudentRoute,
-  handler: () => notImplemented('FR-KIO-02'),
+  handler: (req) => kioskService.me(req.kioskStudentId!),
 });
 
 route(kioskRouter, {
@@ -38,7 +58,7 @@ route(kioskRouter, {
   tag,
   ...kioskStudentRoute,
   status: 204,
-  handler: () => notImplemented('FR-KIO-05'),
+  handler: (req) => kioskService.signOut(req.kioskSessionId!),
 });
 
 route(kioskRouter, {
@@ -47,7 +67,7 @@ route(kioskRouter, {
   name: 'devices',
   tag,
   roles: PERMISSIONS.SYSTEM,
-  handler: () => notImplemented('FR-ADM-06'),
+  handler: () => kioskService.devices(),
 });
 
 /** Returns the device key once; only its hash is stored. */
@@ -57,8 +77,9 @@ route(kioskRouter, {
   name: 'register',
   tag,
   roles: PERMISSIONS.SYSTEM,
-  audit: { action: 'KIOSK_REGISTERED', entity: 'KioskDevice' },
-  handler: () => notImplemented('FR-ADM-06'),
+  body: createKioskDeviceSchema,
+  audit: { action: 'KIOSK_REGISTERED', entity: 'KioskDevice', omit: ['deviceKey'] },
+  handler: (req) => kioskService.register(req.body.name),
 });
 
 route(kioskRouter, {
@@ -69,5 +90,5 @@ route(kioskRouter, {
   roles: PERMISSIONS.SYSTEM,
   audit: { action: 'KIOSK_REVOKED', entity: 'KioskDevice' },
   status: 204,
-  handler: () => notImplemented('FR-ADM-06'),
+  handler: (req) => kioskService.revoke(idParam(req)),
 });

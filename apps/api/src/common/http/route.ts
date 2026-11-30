@@ -33,8 +33,8 @@ export interface RouteSpec {
   status?: number;
   /** Requests per minute per IP for this route; false turns the limit off. */
   throttle?: number | false;
-  /** Writes an AuditLog row after success (FR-AUD-01). */
-  audit?: { action: string; entity: string };
+  /** Writes an AuditLog row after success (FR-AUD-01); `omit` keeps secrets in the response out of it. */
+  audit?: { action: string; entity: string; omit?: string[] };
   /** Leave out of the OpenAPI document. */
   hidden?: boolean;
   /** Return value is sent as JSON; a handler that streams (SSE) writes `res` itself. */
@@ -71,7 +71,7 @@ export function route(router: Router, spec: RouteSpec, mount = `/${API_PREFIX}`)
   if (!spec.hidden) register(spec, status, mount);
 }
 
-async function writeAudit(req: Request, meta: { action: string; entity: string }, result: unknown) {
+async function writeAudit(req: Request, meta: NonNullable<RouteSpec['audit']>, result: unknown) {
   const entityId =
     typeof result === 'object' && result !== null && 'id' in result
       ? String(result.id)
@@ -82,7 +82,9 @@ async function writeAudit(req: Request, meta: { action: string; entity: string }
       entity: meta.entity,
       entityId,
       actorId: req.user?.id,
-      after: (result ?? undefined) as Prisma.InputJsonValue | undefined,
+      after: (meta.omit && typeof result === 'object' && result !== null
+        ? Object.fromEntries(Object.entries(result).filter(([k]) => !meta.omit!.includes(k)))
+        : (result ?? undefined)) as Prisma.InputJsonValue | undefined,
       ip: req.ip,
     },
   });
