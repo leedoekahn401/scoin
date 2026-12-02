@@ -5,6 +5,7 @@ import { AppError } from '../src/common/errors/app-error';
 import type { AuthUser } from '../src/common/http/auth';
 import { hashSecret } from '../src/common/utils/hash';
 import { vnToday } from '../src/common/utils/vn-day';
+import { kioskService as kiosk } from '../src/modules/kiosk/kiosk.service';
 import { posService as pos } from '../src/modules/pos/pos.service';
 import { walletService as wallets } from '../src/modules/wallet/wallet.service';
 import { prisma } from '../src/prisma';
@@ -202,6 +203,20 @@ describe('POS (UC-08, UC-09)', () => {
     // A function: `rice` is only set once beforeAll has run.
     const big = (): [string, number][] => [[rice, 2]]; // 60 > 50
 
+    it('accepts an order at the PIN threshold without a PIN', async () => {
+      const s = await newStudent({ balance: 100 });
+      const res = await pos.charge(
+        cashier.id,
+        cart(s.cardCode, [
+          [rice, 1],
+          [water, 4],
+        ]),
+      );
+
+      expect(res.order).toMatchObject({ totalCredits: 50, pinVerified: false });
+      expect(res.balanceAfter).toBe(50);
+    });
+
     it('needs the PIN above the threshold', async () => {
       const s = await newStudent({ balance: 100 });
       await rejects(pos.charge(cashier.id, cart(s.cardCode, big())), 'PIN_REQUIRED');
@@ -223,6 +238,39 @@ describe('POS (UC-08, UC-09)', () => {
       await rejects(pos.charge(cashier.id, cart(s.cardCode, big(), '1234')), 'PIN_LOCKED');
       expect((await pos.lookup(s.cardCode)).pinLocked).toBe(true);
       expect(await balance(s.studentId)).toBe(100);
+    });
+
+    it('shares the failure counter and 15-minute lockout between POS and kiosk', async () => {
+      const s = await newStudent({ balance: 100 });
+      const device = await kiosk.register('Shared PIN lockout test');
+      const wrongPosPin = () => pos.charge(cashier.id, cart(s.cardCode, big(), '0000'));
+      const wrongKioskPin = () => kiosk.signIn(device.id, { cardCode: s.cardCode, pin: '0000' });
+
+      expect((await rejects(wrongPosPin(), 'PIN_INVALID')).details).toEqual({ attemptsLeft: 4 });
+      expect((await rejects(wrongKioskPin(), 'PIN_INVALID')).details).toEqual({ attemptsLeft: 3 });
+      expect((await rejects(wrongPosPin(), 'PIN_INVALID')).details).toEqual({ attemptsLeft: 2 });
+      expect((await rejects(wrongKioskPin(), 'PIN_INVALID')).details).toEqual({ attemptsLeft: 1 });
+
+      const now = new Date();
+      const unlockTime = now.getTime() + 15 * 60_000;
+      const lastFailure = await rejects(
+        kiosk.signIn(device.id, { cardCode: s.cardCode, pin: '0000' }, now),
+        'PIN_LOCKED',
+      );
+      expect(lastFailure.details).toEqual({ lockedUntil: new Date(unlockTime).toISOString() });
+
+      const posLocked = await rejects(
+        pos.charge(cashier.id, cart(s.cardCode, big(), '1234')),
+        'PIN_LOCKED',
+      );
+      expect(posLocked.details).toEqual(lastFailure.details);
+      expect(await balance(s.studentId)).toBe(100);
+      expect(await prisma.order.count({ where: { studentId: s.studentId } })).toBe(0);
+
+      const correctPin = { cardCode: s.cardCode, pin: '1234' };
+      await rejects(kiosk.signIn(device.id, correctPin, new Date(unlockTime - 1)), 'PIN_LOCKED');
+      const session = await kiosk.signIn(device.id, correctPin, new Date(unlockTime));
+      expect(session.sessionToken).toEqual(expect.any(String));
     });
   });
 

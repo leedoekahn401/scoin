@@ -1,7 +1,9 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
+import { currentUser, idParam } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
+import { studentsService } from './students.service';
 
 /** BE-2 — FR-ADM-01, FR-ADM-03, and the parent's view of linked children (UC-03). */
 export const studentsRouter = Router();
@@ -16,7 +18,7 @@ route(studentsRouter, {
   name: 'myChildren',
   tag,
   roles: PERMISSIONS.OWN_CHILDREN,
-  handler: () => notImplemented('UC-03'),
+  handler: (req) => studentsService.listChildren(currentUser(req).id),
 });
 
 /** Balance, today's spending, controls, card status. */
@@ -26,7 +28,7 @@ route(studentsRouter, {
   name: 'child',
   tag,
   roles: PERMISSIONS.OWN_CHILDREN,
-  handler: () => notImplemented('UC-03'),
+  handler: (req) => studentsService.getChild(currentUser(req).id, idParam(req, 'studentId')),
 });
 
 /** ?from&to&type&page — ledger with order items. */
