@@ -1,9 +1,12 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
+import { currentUser, idParam, parsedQuery } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
+import { cardsService } from './cards.service';
+import { printCardsQuery } from './dto/cards.dto';
 
-/** BE-2 — FR-ADM-02, FR-CTL-04, UC-07 */
+/** BE-4 (admin: FR-ADM-02) and BE-3 (parent: FR-CTL-04, UC-07). */
 export const cardsRouter = Router();
 const tag = 'cards';
 
@@ -26,7 +29,7 @@ route(cardsRouter, {
   tag,
   roles: PERMISSIONS.STUDENTS,
   audit: { action: 'CARD_ISSUED', entity: 'Card' },
-  handler: () => notImplemented('FR-ADM-02'),
+  handler: (req) => cardsService.issue(idParam(req), currentUser(req).id),
 });
 
 route(cardsRouter, {
@@ -37,7 +40,7 @@ route(cardsRouter, {
   roles: PERMISSIONS.STUDENTS,
   audit: { action: 'CARD_LOCKED', entity: 'Card' },
   status: 200,
-  handler: () => notImplemented('FR-ADM-02'),
+  handler: (req) => cardsService.lockByAdmin(idParam(req)),
 });
 
 /** ?studentIds=… — data for the printable card sheet. */
@@ -47,5 +50,6 @@ route(cardsRouter, {
   name: 'print',
   tag,
   roles: PERMISSIONS.STUDENTS,
-  handler: () => notImplemented('FR-ADM-02'),
+  query: printCardsQuery,
+  handler: (req) => cardsService.print(parsedQuery(req, printCardsQuery).studentIds),
 });
