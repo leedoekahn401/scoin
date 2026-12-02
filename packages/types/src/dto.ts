@@ -414,6 +414,19 @@ export interface CreateInviteResult {
   expiresAt: ISODateTime;
 }
 
+/** POST /admin/parents (SRS v1.1, FR-FAM-01). */
+export interface CreateParentDto {
+  fullName: string;
+  email: string;
+  phone?: string;
+  studentIds: string[];
+}
+
+/** POST /admin/students/:id/parents (SRS v1.1, FR-FAM-01, FR-FAM-03). */
+export interface LinkParentDto {
+  parentId: string;
+}
+
 /** Shape of a card on the printable layout (FR-ADM-02). */
 export interface PrintableCard {
   studentId: string;
