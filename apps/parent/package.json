@@ -12,6 +12,7 @@
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
     "@schoolcoin/api-client": "workspace:*",
+    "@schoolcoin/mock-data": "workspace:*",
     "@schoolcoin/types": "workspace:*",
     "@schoolcoin/ui": "workspace:*",
     "@tanstack/react-query": "^5.90.2",
@@ -20,9 +21,7 @@
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "react-hook-form": "^7.64.0",
-    "zod": "^4.1.12",
-    "@schoolcoin/mock-data": "workspace:*",
-    "qrcode.react": "^4.2.0"
+    "zod": "^4.1.12"
   },
   "devDependencies": {
     "@schoolcoin/config": "workspace:*",

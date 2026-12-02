@@ -17,7 +17,7 @@ import {
 } from '@schoolcoin/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { TopUpClosed } from '@/components/topup-closed';
 import { TopUpQr } from '@/components/topup-qr';
@@ -30,6 +30,11 @@ export default function TopUpDetailPage() {
   const queryClient = useQueryClient();
   const [terminalEvent, setTerminalEvent] = useState<TopUpEvent | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  // The expiry job runs once a minute, so the EXPIRED event can trail the countdown by up to
+  // a minute. Show the expired screen as soon as the countdown ends; a late PAID event still
+  // wins below, because a late payment is credited anyway (BR-08).
+  const [expiredLocally, setExpiredLocally] = useState(false);
+  const handleExpire = useCallback(() => setExpiredLocally(true), []);
 
   const topUp = useQuery({
     queryKey: queryKeys.topUp(id),
@@ -88,7 +93,9 @@ export default function TopUpDetailPage() {
       ? 'PAID'
       : terminalEvent?.type === 'EXPIRED'
         ? 'EXPIRED'
-        : checkout.status;
+        : checkout.status === 'PENDING' && expiredLocally
+          ? 'EXPIRED'
+          : checkout.status;
 
   return (
     <>
@@ -121,7 +128,7 @@ export default function TopUpDetailPage() {
             </Badge>
           </div>
 
-          <TopUpQr checkout={checkout} />
+          <TopUpQr checkout={checkout} onExpire={handleExpire} />
 
           <div className="flex flex-col gap-2 border-t border-border bg-paper-bg/60 px-5 py-4 sm:flex-row">
             <Button variant="ghost" size="lg" fullWidth onClick={() => setCancelOpen(true)}>
