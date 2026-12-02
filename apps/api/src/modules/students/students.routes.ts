@@ -1,6 +1,6 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
-import { currentUser } from '../../common/http/request';
+import { currentUser, idParam } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
 import { studentsService } from './students.service';
@@ -28,7 +28,7 @@ route(studentsRouter, {
   name: 'child',
   tag,
   roles: PERMISSIONS.OWN_CHILDREN,
-  handler: () => notImplemented('UC-03'),
+  handler: (req) => studentsService.getChild(currentUser(req).id, idParam(req, 'studentId')),
 });
 
 /** ?from&to&type&page — ledger with order items. */
