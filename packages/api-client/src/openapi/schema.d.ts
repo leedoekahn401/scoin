@@ -244,7 +244,7 @@ export interface paths {
     patch: operations['parent_controls_update'];
     trace?: never;
   };
-  '/api/v1/parent/children/link': {
+  '/api/v1/admin/parents': {
     parameters: {
       query?: never;
       header?: never;
@@ -253,14 +253,14 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations['families_link'];
+    post: operations['families_createParent'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/api/v1/admin/students/{id}/invites': {
+  '/api/v1/admin/students/{id}/parents': {
     parameters: {
       query?: never;
       header?: never;
@@ -269,7 +269,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations['families_createInvite'];
+    post: operations['families_linkParent'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1106,6 +1106,16 @@ export interface components {
         CARD_LOCKED?: boolean;
       };
     };
+    CreateParentDto: {
+      fullName: string;
+      /** Format: email */
+      email: string;
+      phone?: string;
+      studentIds: string[];
+    };
+    LinkParentDto: {
+      parentId: string;
+    };
     KioskIdentifyDto: {
       /** @description Scanned card code */
       cardCode: string;
@@ -1530,14 +1540,18 @@ export interface operations {
       };
     };
   };
-  families_link: {
+  families_createParent: {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateParentDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -1547,7 +1561,7 @@ export interface operations {
       };
     };
   };
-  families_createInvite: {
+  families_linkParent: {
     parameters: {
       query?: never;
       header?: never;
@@ -1556,7 +1570,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkParentDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -1578,7 +1596,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      200: {
+      204: {
         headers: {
           [name: string]: unknown;
         };
