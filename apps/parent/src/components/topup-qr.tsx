@@ -2,14 +2,25 @@
 
 import type { TopUpCheckout } from '@schoolcoin/types';
 import { KeyValue, Notice, formatCountdown, formatVnd, useCountdown } from '@schoolcoin/ui';
-import { QRCodeSVG } from 'qrcode.react';
-import { useState } from 'react';
+import { ImageOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 import { CopyRow, CopyValue } from './copy-row';
 
-export function TopUpQr({ checkout }: { checkout: TopUpCheckout }) {
+export function TopUpQr({
+  checkout,
+  onExpire,
+}: {
+  checkout: TopUpCheckout;
+  /** Called once the countdown reaches zero, before the server's EXPIRED event arrives. */
+  onExpire?: () => void;
+}) {
   const [imageFailed, setImageFailed] = useState(false);
   const secondsLeft = useCountdown(checkout.expiresAt);
+
+  useEffect(() => {
+    if (secondsLeft === 0) onExpire?.();
+  }, [secondsLeft, onExpire]);
 
   return (
     <div className="flex flex-col gap-5 px-5 py-6">
@@ -20,7 +31,15 @@ export function TopUpQr({ checkout }: { checkout: TopUpCheckout }) {
         <p className="text-[0.8125rem] text-ink-muted">Mở ứng dụng ngân hàng và quét mã VietQR</p>
         <div className="flex size-64 items-center justify-center rounded-[var(--ui-radius)] border border-border bg-surface-white p-2 shadow-[var(--ui-shadow-xs)]">
           {imageFailed ? (
-            <QRCodeSVG value={checkout.paymentCode} size={240} level="M" />
+            // No local fallback QR: a code holding only the payment code is not a VietQR
+            // payload, so banking apps would reject it. The details below are enough to pay.
+            <div
+              role="status"
+              className="flex flex-col items-center gap-2 px-4 text-center text-[0.8125rem] text-ink-muted"
+            >
+              <ImageOff className="size-8" aria-hidden />
+              <p>Không tải được mã QR. Bạn chuyển khoản theo thông tin bên dưới.</p>
+            </div>
           ) : (
             <img
               src={checkout.qrUrl}
