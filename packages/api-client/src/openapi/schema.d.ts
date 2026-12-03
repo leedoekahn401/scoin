@@ -916,6 +916,22 @@ export interface paths {
     patch: operations['students_update'];
     trace?: never;
   };
+  '/api/v1/admin/students/{id}/transactions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['students_adminTransactions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/students/{id}/pin': {
     parameters: {
       query?: never;
@@ -1155,6 +1171,26 @@ export interface components {
     };
     DeclineRequestDto: {
       reason?: string;
+    };
+    CreateStudentDto: {
+      studentCode: string;
+      fullName: string;
+      className: string;
+      photoUrl?: string | null;
+    };
+    ImportStudentsDto: {
+      csv: string;
+    };
+    UpdateStudentDto: {
+      studentCode?: string;
+      fullName?: string;
+      className?: string;
+      photoUrl?: string | null;
+      active?: boolean;
+    };
+    SetPinDto: {
+      /** @description 4-digit student PIN */
+      pin: string;
     };
     CreateTopUpDto: {
       studentId: string;
@@ -1457,7 +1493,10 @@ export interface operations {
   };
   cards_print: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description Comma-separated student UUIDs to print */
+        studentIds: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2347,7 +2386,13 @@ export interface operations {
   };
   students_list: {
     parameters: {
-      query?: never;
+      query?: {
+        page?: number;
+        pageSize?: number;
+        search?: string;
+        className?: string;
+        active?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2369,7 +2414,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateStudentDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -2386,7 +2435,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImportStudentsDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -2424,6 +2477,32 @@ export interface operations {
       };
       cookie?: never;
     };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateStudentDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  students_adminTransactions: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageSize?: number;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
     requestBody?: never;
     responses: {
       200: {
@@ -2443,9 +2522,13 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetPinDto'];
+      };
+    };
     responses: {
-      200: {
+      204: {
         headers: {
           [name: string]: unknown;
         };

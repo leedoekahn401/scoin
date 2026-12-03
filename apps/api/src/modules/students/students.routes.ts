@@ -1,11 +1,19 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
-import { currentUser, idParam } from '../../common/http/request';
+import { pageQuery } from '../../common/http/query';
+import { currentUser, idParam, parsedQuery } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
+import {
+  createStudentSchema,
+  importStudentsSchema,
+  listStudentsQuery,
+  setPinSchema,
+  updateStudentSchema,
+} from './dto/students.dto';
 import { studentsService } from './students.service';
 
-/** BE-2 — FR-ADM-01, FR-ADM-03, and the parent's view of linked children (UC-03). */
+/** BE-4 (admin: FR-ADM-01, FR-ADM-03) and BE-3 (parent: FR-FAM-04, UC-03). */
 export const studentsRouter = Router();
 const tag = 'students';
 
@@ -49,7 +57,8 @@ route(studentsRouter, {
   name: 'list',
   tag,
   roles: PERMISSIONS.STUDENTS,
-  handler: () => notImplemented('FR-ADM-01'),
+  query: listStudentsQuery,
+  handler: (req) => studentsService.listAdmin(parsedQuery(req, listStudentsQuery)),
 });
 
 /** Creates the student and a 0-credit wallet (FR-WAL-01). */
@@ -59,7 +68,9 @@ route(studentsRouter, {
   name: 'create',
   tag,
   roles: PERMISSIONS.STUDENTS,
-  handler: () => notImplemented('FR-ADM-01'),
+  body: createStudentSchema,
+  audit: { action: 'STUDENT_CREATED', entity: 'Student' },
+  handler: (req) => studentsService.create(req.body),
 });
 
 /** CSV upload (student code, full name, class, optional photo); per-row result. */
@@ -69,7 +80,9 @@ route(studentsRouter, {
   name: 'import',
   tag,
   roles: PERMISSIONS.STUDENTS,
-  handler: () => notImplemented('FR-ADM-01'),
+  body: importStudentsSchema,
+  audit: { action: 'STUDENTS_IMPORTED', entity: 'Student' },
+  handler: (req) => studentsService.importCsv(req.body.csv),
 });
 
 route(studentsRouter, {
@@ -78,7 +91,18 @@ route(studentsRouter, {
   name: 'get',
   tag,
   roles: PERMISSIONS.STUDENTS,
-  handler: () => notImplemented('FR-ADM-01'),
+  handler: (req) => studentsService.getAdmin(idParam(req)),
+});
+
+/** Wallet history on the admin student detail page (docs/frontend/API-NOTES.md). */
+route(studentsRouter, {
+  method: 'get',
+  path: '/admin/students/:id/transactions',
+  name: 'adminTransactions',
+  tag,
+  roles: PERMISSIONS.STUDENTS,
+  query: pageQuery,
+  handler: (req) => studentsService.adminTransactions(idParam(req), parsedQuery(req, pageQuery)),
 });
 
 /** Edit or deactivate; deactivation needs a 0 balance (BR-14). */
@@ -88,7 +112,9 @@ route(studentsRouter, {
   name: 'update',
   tag,
   roles: PERMISSIONS.STUDENTS,
-  handler: () => notImplemented('FR-ADM-01'),
+  body: updateStudentSchema,
+  audit: { action: 'STUDENT_UPDATED', entity: 'Student' },
+  handler: (req) => studentsService.update(idParam(req), req.body),
 });
 
 route(studentsRouter, {
@@ -97,5 +123,8 @@ route(studentsRouter, {
   name: 'setPin',
   tag,
   roles: PERMISSIONS.STUDENTS,
-  handler: () => notImplemented('FR-ADM-03'),
+  body: setPinSchema,
+  status: 204,
+  audit: { action: 'PIN_SET', entity: 'Student' },
+  handler: (req) => studentsService.setPin(idParam(req), req.body.pin),
 });
