@@ -494,7 +494,7 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['admin_menu_soldOut'];
-    delete?: never;
+    delete: operations['admin_menu_clearSoldOut'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1102,6 +1102,30 @@ export interface components {
     CreateKioskDeviceDto: {
       name: string;
     };
+    CreateCategoryDto: {
+      name: string;
+      sortOrder?: number;
+    };
+    UpdateCategoryDto: {
+      name?: string;
+      sortOrder?: number;
+      archived?: boolean;
+    };
+    CreateMenuItemDto: {
+      categoryId: string;
+      name: string;
+      priceCredits: number;
+      imageUrl?: string | null;
+      available?: boolean;
+    };
+    UpdateMenuItemDto: {
+      categoryId?: string;
+      name?: string;
+      priceCredits?: number;
+      imageUrl?: string | null;
+      available?: boolean;
+      archived?: boolean;
+    };
     PosLookupDto: {
       /** @description Scanned card code */
       cardCode: string;
@@ -1138,6 +1162,25 @@ export interface components {
       amountCredits: number;
       /** @description The kiosk request this top-up answers */
       creditRequestId?: string;
+    };
+    CreateUserDto: {
+      /** @enum {string} */
+      role: 'CASHIER' | 'CAFE_MANAGER' | 'ACCOUNTANT' | 'ADMIN';
+      fullName: string;
+      /** Format: email */
+      email?: string;
+      username?: string;
+      phone?: string;
+      password: string;
+    };
+    UpdateUserDto: {
+      fullName?: string;
+      phone?: string;
+      /** @enum {string} */
+      role?: 'CASHIER' | 'CAFE_MANAGER' | 'ACCOUNTANT' | 'ADMIN';
+      /** @enum {string} */
+      status?: 'ACTIVE' | 'DEACTIVATED';
+      password?: string;
     };
   };
   responses: never;
@@ -1695,7 +1738,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateCategoryDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -1714,7 +1761,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateCategoryDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -1726,7 +1777,11 @@ export interface operations {
   };
   admin_menu_items: {
     parameters: {
-      query?: never;
+      query?: {
+        categoryId?: string;
+        archived?: string;
+        available?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -1748,7 +1803,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateMenuItemDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -1767,7 +1826,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateMenuItemDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -1778,6 +1841,25 @@ export interface operations {
     };
   };
   admin_menu_soldOut: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  admin_menu_clearSoldOut: {
     parameters: {
       query?: never;
       header?: never;
@@ -2502,7 +2584,12 @@ export interface operations {
   };
   admin_users_list: {
     parameters: {
-      query?: never;
+      query?: {
+        page?: number;
+        pageSize?: number;
+        role?: 'PARENT' | 'CASHIER' | 'CAFE_MANAGER' | 'ACCOUNTANT' | 'ADMIN';
+        search?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2524,7 +2611,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateUserDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -2543,7 +2634,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateUserDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
