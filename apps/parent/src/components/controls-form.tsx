@@ -121,8 +121,8 @@ export function ControlsForm({ child }: { child: ChildDetail }) {
               </Button>
             }
           >
-            Phụ huynh còn lại vừa đổi thiết lập này. Nếu bạn lưu, thay đổi của bạn sẽ thay thế
-            thiết lập đó.
+            Phụ huynh còn lại vừa đổi thiết lập này. Nếu bạn lưu, thay đổi của bạn sẽ thay thế thiết
+            lập đó.
           </Notice>
         )}
 
