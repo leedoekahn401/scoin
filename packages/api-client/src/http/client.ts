@@ -330,6 +330,8 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
       lockCard: (id) => post(`/admin/cards/${enc(id)}/lock`),
       printCards: (ids) => get('/admin/cards/print', { studentIds: ids }),
       setPin: (id, pin) => put(`/admin/students/${enc(id)}/pin`, { pin }),
+      createParent: (dto) => post('/admin/parents', dto),
+      linkParent: (sid, dto) => post(`/admin/students/${enc(sid)}/parents`, dto),
       createInvite: (id) => post(`/admin/students/${enc(id)}/invites`),
       unlinkParent: (sid, pid) => del(`/admin/students/${enc(sid)}/parents/${enc(pid)}`),
       listUsers: (q) => get('/admin/users', { ...q }),
