@@ -1,7 +1,8 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
+import { currentUser, idParam } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
+import { notificationsService } from './notifications.service';
 
 /** BE-4 — FR-NOT-01 */
 export const notificationsRouter = Router();
@@ -15,7 +16,7 @@ route(notificationsRouter, {
   name: 'list',
   tag,
   roles,
-  handler: () => notImplemented('FR-NOT-01'),
+  handler: (req) => notificationsService.list(currentUser(req).id),
 });
 
 route(notificationsRouter, {
@@ -24,7 +25,8 @@ route(notificationsRouter, {
   name: 'markRead',
   tag,
   roles,
-  handler: () => notImplemented('FR-NOT-01'),
+  status: 204,
+  handler: (req) => notificationsService.markRead(currentUser(req).id, idParam(req)),
 });
 
 route(notificationsRouter, {
@@ -34,5 +36,5 @@ route(notificationsRouter, {
   tag,
   roles,
   status: 204,
-  handler: () => notImplemented('FR-NOT-01'),
+  handler: (req) => notificationsService.markAllRead(currentUser(req).id),
 });
