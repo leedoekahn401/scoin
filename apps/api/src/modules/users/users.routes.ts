@@ -1,9 +1,11 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
+import { currentUser, idParam, parsedQuery } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
+import { createUserSchema, listUsersQuery, updateUserSchema } from './dto/users.dto';
+import { usersService } from './users.service';
 
-/** BE-1 — FR-ADM-04. Managers may only list, create and deactivate cashiers (checked in the service). */
+/** BE-4 — FR-ADM-04. Managers may only list, create and deactivate cashiers (checked in the service). */
 export const usersRouter = Router();
 const tag = 'admin: users';
 const roles = PERMISSIONS.MENU_AND_CASHIERS;
@@ -14,7 +16,8 @@ route(usersRouter, {
   name: 'list',
   tag,
   roles,
-  handler: () => notImplemented('FR-ADM-04'),
+  query: listUsersQuery,
+  handler: (req) => usersService.list(currentUser(req), parsedQuery(req, listUsersQuery)),
 });
 
 route(usersRouter, {
@@ -23,7 +26,9 @@ route(usersRouter, {
   name: 'create',
   tag,
   roles,
-  handler: () => notImplemented('FR-ADM-04'),
+  body: createUserSchema,
+  audit: { action: 'USER_CREATED', entity: 'User' },
+  handler: (req) => usersService.create(currentUser(req), req.body),
 });
 
 route(usersRouter, {
@@ -32,5 +37,7 @@ route(usersRouter, {
   name: 'update',
   tag,
   roles,
-  handler: () => notImplemented('FR-ADM-04'),
+  body: updateUserSchema,
+  audit: { action: 'USER_UPDATED', entity: 'User' },
+  handler: (req) => usersService.update(currentUser(req), idParam(req), req.body),
 });

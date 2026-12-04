@@ -32,6 +32,8 @@ export const RULES = {
   LOGIN_LOCK_MINUTES: 15,
   /** FR-AUTH-03 */
   PASSWORD_RESET_MINUTES: 30,
+  /** FR-FAM-01: initial parent password setup link validity */
+  PASSWORD_SETUP_HOURS: 12,
   /** FR-FAM-01, FR-FAM-03 */
   INVITE_VALID_DAYS: 14,
   MAX_PARENTS_PER_STUDENT: 2,

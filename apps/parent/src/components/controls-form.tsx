@@ -6,6 +6,7 @@ import {
   Button,
   Field,
   Input,
+  Notice,
   Panel,
   PanelHeader,
   Switch,
@@ -21,13 +22,42 @@ import { queryKeys } from '@/lib/query-keys';
 export function ControlsForm({ child }: { child: ChildDetail }) {
   const api = useApi();
   const queryClient = useQueryClient();
-  const [dailyOn, setDailyOn] = useState(child.dailyLimitCredits !== null);
-  const [dailyValue, setDailyValue] = useState(String(child.dailyLimitCredits ?? 100));
-  const [lowOn, setLowOn] = useState(child.lowBalanceThreshold !== null);
-  const [lowValue, setLowValue] = useState(String(child.lowBalanceThreshold ?? 20));
+  // The server values the form was last synced to. Both linked parents share these settings
+  // (FR-CTL-03), so they can change under us when the child query refetches.
+  const [base, setBase] = useState({
+    daily: child.dailyLimitCredits,
+    low: child.lowBalanceThreshold,
+  });
+  const [dailyOn, setDailyOn] = useState(base.daily !== null);
+  const [dailyValue, setDailyValue] = useState(String(base.daily ?? 100));
+  const [lowOn, setLowOn] = useState(base.low !== null);
+  const [lowValue, setLowValue] = useState(String(base.low ?? 20));
+  const [changedElsewhere, setChangedElsewhere] = useState(false);
 
   const dailyNumber = Number(dailyValue);
   const lowNumber = Number(lowValue);
+  const nextDaily = dailyOn ? dailyNumber : null;
+  const nextLow = lowOn ? lowNumber : null;
+  const dailyDirty = nextDaily !== base.daily;
+  const lowDirty = nextLow !== base.low;
+
+  // Fresh server values: take them into every field the parent hasn't edited, and keep the
+  // parent's own edits. Adjusting state during render avoids a stale frame from an effect.
+  if (child.dailyLimitCredits !== base.daily || child.lowBalanceThreshold !== base.low) {
+    setBase({ daily: child.dailyLimitCredits, low: child.lowBalanceThreshold });
+    if (dailyDirty) {
+      if (child.dailyLimitCredits !== base.daily) setChangedElsewhere(true);
+    } else {
+      setDailyOn(child.dailyLimitCredits !== null);
+      setDailyValue(String(child.dailyLimitCredits ?? 100));
+    }
+    if (lowDirty) {
+      if (child.lowBalanceThreshold !== base.low) setChangedElsewhere(true);
+    } else {
+      setLowOn(child.lowBalanceThreshold !== null);
+      setLowValue(String(child.lowBalanceThreshold ?? 20));
+    }
+  }
   const dailyError =
     dailyOn &&
     (!Number.isInteger(dailyNumber) ||
@@ -40,14 +70,25 @@ export function ControlsForm({ child }: { child: ChildDetail }) {
       ? 'Nhập mức cảnh báo từ 1 đến 10.000 xu.'
       : undefined;
 
+  function discardEdits() {
+    setDailyOn(base.daily !== null);
+    setDailyValue(String(base.daily ?? 100));
+    setLowOn(base.low !== null);
+    setLowValue(String(base.low ?? 20));
+    setChangedElsewhere(false);
+  }
+
   const save = useMutation({
+    // Send only what this parent changed, so a setting the other parent just saved is not
+    // overwritten with the stale value still shown here (an omitted field is left as it is).
     mutationFn: () =>
       api.parent.updateControls(child.studentId, {
-        dailyLimitCredits: dailyOn ? dailyNumber : null,
-        lowBalanceThreshold: lowOn ? lowNumber : null,
+        ...(dailyDirty ? { dailyLimitCredits: nextDaily } : {}),
+        ...(lowDirty ? { lowBalanceThreshold: nextLow } : {}),
       }),
     onSuccess: () => {
       toast.success('Đã lưu thiết lập');
+      setChangedElsewhere(false);
       void queryClient.invalidateQueries({ queryKey: queryKeys.child(child.studentId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.children });
     },
@@ -71,6 +112,20 @@ export function ControlsForm({ child }: { child: ChildDetail }) {
           if (!dailyError && !lowError) save.mutate();
         }}
       >
+        {changedElsewhere && (
+          <Notice
+            tone="warning"
+            action={
+              <Button size="sm" variant="secondary" onClick={discardEdits}>
+                Xem thiết lập mới
+              </Button>
+            }
+          >
+            Phụ huynh còn lại vừa đổi thiết lập này. Nếu bạn lưu, thay đổi của bạn sẽ thay thế thiết
+            lập đó.
+          </Notice>
+        )}
+
         <Field
           label="Giới hạn chi tiêu mỗi ngày"
           hint="Áp dụng từ lần mua tiếp theo, chung cho cả hai phụ huynh"
@@ -129,7 +184,7 @@ export function ControlsForm({ child }: { child: ChildDetail }) {
           size="lg"
           fullWidth
           loading={save.isPending}
-          disabled={Boolean(dailyError || lowError)}
+          disabled={Boolean(dailyError || lowError) || (!dailyDirty && !lowDirty)}
         >
           Lưu thiết lập
         </Button>

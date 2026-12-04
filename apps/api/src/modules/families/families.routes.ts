@@ -1,37 +1,46 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
+import { idParam } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
+import { createParentSchema, linkParentSchema } from './dto/families.dto';
+import { familiesService } from './families.service';
 
-/** BE-1 — FR-FAM-01…05 */
+/** BE-4 — FR-FAM-01, FR-FAM-03, FR-FAM-05 (SRS v1.1: preset parent accounts, no invite codes). */
 export const familiesRouter = Router();
 const tag = 'families';
 
-/** {inviteCode} — link another child (FR-FAM-02). */
+/** Create a preset parent account, link students, and email a 12-hour password setup link (FR-FAM-01). */
 route(familiesRouter, {
   method: 'post',
-  path: '/parent/children/link',
-  name: 'link',
-  tag,
-  roles: PERMISSIONS.OWN_CHILDREN,
-  handler: () => notImplemented('FR-FAM-02'),
-});
-
-/** One-time invite code, valid 14 days (FR-FAM-01). */
-route(familiesRouter, {
-  method: 'post',
-  path: '/admin/students/:id/invites',
-  name: 'createInvite',
+  path: '/admin/parents',
+  name: 'createParent',
   tag,
   roles: PERMISSIONS.STUDENTS,
-  handler: () => notImplemented('FR-FAM-01'),
+  body: createParentSchema,
+  audit: { action: 'PARENT_CREATED', entity: 'User' },
+  handler: (req) => familiesService.createParent(req.body),
 });
 
+/** Link an existing parent account to a student; at most two parents per student (FR-FAM-03). */
+route(familiesRouter, {
+  method: 'post',
+  path: '/admin/students/:id/parents',
+  name: 'linkParent',
+  tag,
+  roles: PERMISSIONS.STUDENTS,
+  body: linkParentSchema,
+  audit: { action: 'PARENT_LINKED', entity: 'Student' },
+  handler: (req) => familiesService.linkParent(idParam(req), req.body.parentId),
+});
+
+/** Unlink a parent from a student (FR-FAM-05). */
 route(familiesRouter, {
   method: 'delete',
   path: '/admin/students/:id/parents/:parentId',
   name: 'unlink',
   tag,
   roles: PERMISSIONS.STUDENTS,
-  handler: () => notImplemented('FR-FAM-05'),
+  status: 204,
+  audit: { action: 'PARENT_UNLINKED', entity: 'Student' },
+  handler: (req) => familiesService.unlinkParent(idParam(req), idParam(req, 'parentId')),
 });
