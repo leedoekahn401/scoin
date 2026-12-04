@@ -45,6 +45,7 @@ import {
   type CreateMenuItemDto,
   type CreateOrderDto,
   type CreateOrderResult,
+  type CreateParentDto,
   type CreateRefundDto,
   type CreateStudentDto,
   type CreateTopUpDto,
@@ -61,6 +62,8 @@ import {
   type KioskSignInDto,
   type LedgerEntry,
   type LinkChildDto,
+  type LinkedParent,
+  type LinkParentDto,
   type LoginDto,
   type LoginResult,
   type Me,
@@ -1526,6 +1529,87 @@ export class MockEngine {
     s.pinLockedUntil = null;
     this.audit(admin, hadPin ? 'pin.reset' : 'pin.set', 'Student', studentId, null, null, ctx);
     this.commit(null);
+  }
+
+  createParent(ctx: Ctx, dto: CreateParentDto): UserProfile {
+    const admin = this.requireCap(ctx, Capability.MANAGE_STUDENTS);
+    const fullName = requireText(dto.fullName, 'fullName', 100);
+    const email = requireText(dto.email, 'email', 200).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      fail(ErrorCode.VALIDATION_FAILED, 'Invalid email', { field: 'email' });
+    }
+    const studentIds = Array.from(new Set(dto.studentIds));
+    if (studentIds.length === 0) {
+      fail(ErrorCode.VALIDATION_FAILED, 'studentIds is required', { field: 'studentIds' });
+    }
+    for (const studentId of studentIds) {
+      this.student(studentId);
+      if (this.parentsOf(studentId).length >= MAX_PARENTS_PER_STUDENT) {
+        fail(ErrorCode.PARENT_LIMIT_REACHED, 'Max parents reached', {
+          studentId,
+          maxParents: MAX_PARENTS_PER_STUDENT,
+        });
+      }
+    }
+    if (this.db.users.some((u) => u.email === email)) {
+      fail(ErrorCode.EMAIL_TAKEN, 'Email taken');
+    }
+
+    const parent: UserRecord = {
+      id: this.id('usr'),
+      role: Role.PARENT,
+      email,
+      username: null,
+      phone: dto.phone?.trim() || null,
+      fullName,
+      status: UserStatus.ACTIVE,
+      createdAt: iso(),
+      password: crypto.randomUUID(),
+      failedLogins: 0,
+      lockedUntil: null,
+      emailPrefs: null,
+    };
+    this.db.users.push(parent);
+    const linkedAt = iso();
+    for (const studentId of studentIds) {
+      this.db.parentStudents.push({ parentId: parent.id, studentId, linkedAt });
+    }
+    this.audit(
+      admin,
+      'parent.create',
+      'User',
+      parent.id,
+      null,
+      { email: parent.email, studentIds },
+      ctx,
+    );
+    return this.commit(this.toProfile(parent));
+  }
+
+  linkParent(ctx: Ctx, studentId: string, dto: LinkParentDto): LinkedParent {
+    const admin = this.requireCap(ctx, Capability.MANAGE_STUDENTS);
+    this.student(studentId);
+    const parent = this.db.users.find((u) => u.id === dto.parentId && u.role === Role.PARENT);
+    if (!parent) fail(ErrorCode.NOT_FOUND, 'Parent not found');
+    if (this.db.parentStudents.some((l) => l.studentId === studentId && l.parentId === parent.id)) {
+      fail(ErrorCode.ALREADY_LINKED, 'Already linked');
+    }
+    if (this.parentsOf(studentId).length >= MAX_PARENTS_PER_STUDENT) {
+      fail(ErrorCode.PARENT_LIMIT_REACHED, 'Max parents reached', {
+        studentId,
+        maxParents: MAX_PARENTS_PER_STUDENT,
+      });
+    }
+    const linkedAt = iso();
+    this.db.parentStudents.push({ parentId: parent.id, studentId, linkedAt });
+    this.audit(admin, 'family.link', 'Student', studentId, null, { parentId: parent.id }, ctx);
+    return this.commit({
+      id: parent.id,
+      fullName: parent.fullName,
+      email: parent.email,
+      phone: parent.phone,
+      linkedAt,
+    });
   }
 
   createInvite(ctx: Ctx, studentId: string): CreateInviteResult {

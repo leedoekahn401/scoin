@@ -201,6 +201,12 @@ route('POST', '/admin/students/:id/cards', (r) => engine.issueCard(r.ctx, r.para
 route('PUT', '/admin/students/:id/pin', (r) =>
   engine.setPin(r.ctx, r.params.id!, String(b(r).pin ?? '')),
 );
+route('POST', '/admin/parents', (r) => engine.createParent(r.ctx, b(r)));
+route('POST', '/admin/students/:id/parents', (r) => engine.linkParent(r.ctx, r.params.id!, b(r)));
+route('POST', '/admin/parents', (r) => engine.createParent(r.ctx, b(r)));
+route('POST', '/admin/students/:id/parents', (r) =>
+  engine.linkParent(r.ctx, r.params.id!, b(r)),
+);
 route('POST', '/admin/students/:id/invites', (r) => engine.createInvite(r.ctx, r.params.id!));
 route('DELETE', '/admin/students/:id/parents/:parentId', (r) =>
   engine.unlinkParent(r.ctx, r.params.id!, r.params.parentId!),
@@ -395,7 +401,7 @@ createServer(async (req, res) => {
     if (result === STREAMING) return;
     const status =
       req.method === 'POST' &&
-      /\/(orders|students|users|topups|refunds|adjustments|kiosk-devices|invites|cards|items|categories)$/.test(
+      /\/(orders|students|users|parents|topups|refunds|adjustments|kiosk-devices|invites|cards|items|categories)$/.test(
         path,
       )
         ? 201

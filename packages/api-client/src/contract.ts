@@ -18,6 +18,7 @@ import type {
   CreateMenuItemDto,
   CreateOrderDto,
   CreateOrderResult,
+  CreateParentDto,
   CreateRefundDto,
   CreateStudentDto,
   CreateTopUpDto,
@@ -34,6 +35,8 @@ import type {
   KioskSession,
   KioskSignInDto,
   LinkChildDto,
+  LinkedParent,
+  LinkParentDto,
   LoginDto,
   LoginResult,
   Me,
@@ -224,6 +227,10 @@ export interface AdminApi {
   printCards(studentIds: string[]): Promise<PrintableCard[]>;
   /** PUT /admin/students/:id/pin */
   setPin(studentId: string, pin: string): Promise<void>;
+  /** POST /admin/parents (FR-FAM-01) */
+  createParent(dto: CreateParentDto): Promise<UserProfile>;
+  /** POST /admin/students/:id/parents (FR-FAM-01, FR-FAM-03) */
+  linkParent(studentId: string, dto: LinkParentDto): Promise<LinkedParent>;
   /** POST /admin/students/:id/invites */
   createInvite(studentId: string): Promise<CreateInviteResult>;
   /** DELETE /admin/students/:id/parents/:parentId */
