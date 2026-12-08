@@ -204,9 +204,7 @@ route('PUT', '/admin/students/:id/pin', (r) =>
 route('POST', '/admin/parents', (r) => engine.createParent(r.ctx, b(r)));
 route('POST', '/admin/students/:id/parents', (r) => engine.linkParent(r.ctx, r.params.id!, b(r)));
 route('POST', '/admin/parents', (r) => engine.createParent(r.ctx, b(r)));
-route('POST', '/admin/students/:id/parents', (r) =>
-  engine.linkParent(r.ctx, r.params.id!, b(r)),
-);
+route('POST', '/admin/students/:id/parents', (r) => engine.linkParent(r.ctx, r.params.id!, b(r)));
 route('POST', '/admin/students/:id/invites', (r) => engine.createInvite(r.ctx, r.params.id!));
 route('DELETE', '/admin/students/:id/parents/:parentId', (r) =>
   engine.unlinkParent(r.ctx, r.params.id!, r.params.parentId!),
