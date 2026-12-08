@@ -6,6 +6,7 @@ import request from 'supertest';
 import { errorHandler } from '../../common/http/error-handler';
 import { config } from '../../config';
 import { prisma } from '../../prisma';
+import { mailService } from '../notifications/mail.service';
 import { cardsRouter } from './cards.routes';
 
 const app = express().use(express.json()).use('/api/v1', cardsRouter).use(errorHandler);
@@ -103,7 +104,7 @@ describe('Admin cards routes (FR-ADM-02)', () => {
   });
 
   describe('POST /api/v1/admin/cards/:id/lock', () => {
-    it('locks an ACTIVE card and notifies linked parents, but is idempotent if already LOCKED', async () => {
+    it('locks an ACTIVE card and notifies linked parents in-app and by email, but is idempotent if already LOCKED', async () => {
       jest.spyOn(prisma.card, 'findUnique').mockResolvedValueOnce(null);
       await request(app).post(`/api/v1/admin/cards/${cardId}/lock`).set(adminAuth).expect(404);
 
@@ -115,13 +116,7 @@ describe('Admin cards routes (FR-ADM-02)', () => {
         status: CardStatus.ACTIVE,
         issuedAt,
         issuedById: adminId,
-        student: {
-          id: studentId1,
-          fullName: 'Nguyễn Minh Khang',
-          parents: [{ parentId: 'parent-1' }, { parentId: 'parent-2' }],
-        },
       } as never);
-      jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
       jest.spyOn(prisma.card, 'update').mockResolvedValue({
         id: cardId,
         studentId: studentId1,
@@ -130,9 +125,23 @@ describe('Admin cards routes (FR-ADM-02)', () => {
         issuedAt,
         issuedById: adminId,
       } as never);
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
+        fullName: 'Nguyễn Minh Khang',
+        parents: [
+          {
+            parentId: 'parent-1',
+            parent: { email: 'p1@schoolcoin.local', emailPrefs: { CARD_LOCKED: true } },
+          },
+          {
+            parentId: 'parent-2',
+            parent: { email: 'p2@schoolcoin.local', emailPrefs: { CARD_LOCKED: false } },
+          },
+        ],
+      } as never);
       const notifySpy = jest
         .spyOn(prisma.notification, 'createMany')
         .mockResolvedValue({ count: 2 });
+      const mailSpy = jest.spyOn(mailService, 'send').mockResolvedValue();
 
       const locked = await request(app)
         .post(`/api/v1/admin/cards/${cardId}/lock`)
@@ -140,9 +149,16 @@ describe('Admin cards routes (FR-ADM-02)', () => {
         .expect(200);
       expect(locked.body.status).toBe(CardStatus.LOCKED);
       expect(notifySpy).toHaveBeenCalledTimes(1);
+      expect(mailSpy).toHaveBeenCalledTimes(1);
+      expect(mailSpy).toHaveBeenCalledWith(
+        'p1@schoolcoin.local',
+        'Thẻ của Nguyễn Minh Khang đã bị khóa',
+        expect.stringContaining('Nhà trường đã khóa thẻ'),
+      );
 
-      // Already LOCKED: returns card without writing duplicate notifications.
+      // Already LOCKED: returns card without writing duplicate notifications or emails.
       notifySpy.mockClear();
+      mailSpy.mockClear();
       jest.spyOn(prisma.card, 'findUnique').mockResolvedValueOnce({
         id: cardId,
         studentId: studentId1,
@@ -150,7 +166,6 @@ describe('Admin cards routes (FR-ADM-02)', () => {
         status: CardStatus.LOCKED,
         issuedAt,
         issuedById: adminId,
-        student: { id: studentId1, fullName: 'Nguyễn Minh Khang', parents: [] },
       } as never);
 
       const again = await request(app)
@@ -159,6 +174,7 @@ describe('Admin cards routes (FR-ADM-02)', () => {
         .expect(200);
       expect(again.body.status).toBe(CardStatus.LOCKED);
       expect(notifySpy).not.toHaveBeenCalled();
+      expect(mailSpy).not.toHaveBeenCalled();
     });
   });
 

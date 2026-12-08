@@ -15,7 +15,7 @@ import {
 } from '@schoolcoin/ui';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
 import { queryKeys } from '@/lib/query-keys';
@@ -72,7 +72,7 @@ export function StaffDialog({
   const { control, handleSubmit, setValue } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      role: roles[0] ?? 'CASHIER',
+      role: user && user.role !== 'PARENT' ? user.role : (roles[0] ?? 'CASHIER'),
       fullName: user?.fullName ?? '',
       email: user?.email ?? '',
       username: user?.username ?? '',
@@ -80,6 +80,7 @@ export function StaffDialog({
       password: '',
     },
   });
+  const selectedRole = useWatch({ control, name: 'role' });
 
   const invalidateUsers = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.usersAll });
@@ -197,7 +198,7 @@ export function StaffDialog({
         />
         {!isEdit && (
           <>
-            {roles.includes('CASHIER') && (
+            {selectedRole === 'CASHIER' ? (
               <Controller
                 control={control}
                 name="username"
@@ -209,8 +210,7 @@ export function StaffDialog({
                   </Field>
                 )}
               />
-            )}
-            {roles.some((role) => role !== 'CASHIER') && (
+            ) : (
               <Controller
                 control={control}
                 name="email"

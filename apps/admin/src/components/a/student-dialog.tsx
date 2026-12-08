@@ -59,6 +59,7 @@ export function StudentDialog({
     onSuccess: (result) => {
       toast.success(student ? 'Đã lưu thông tin học sinh' : 'Đã thêm học sinh');
       void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
       if (student) void queryClient.invalidateQueries({ queryKey: queryKeys.student(student.id) });
       onClose();
       if (!student) router.push(`/students/${result.id}`);

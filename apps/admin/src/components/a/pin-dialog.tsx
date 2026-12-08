@@ -42,6 +42,7 @@ export function PinDialog({
     onSuccess: () => {
       toast.success('Đã cập nhật mã PIN');
       void queryClient.invalidateQueries({ queryKey: queryKeys.student(studentId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
       onClose();
     },
     onError: (err) => toast.error(errorMessage(err)),
