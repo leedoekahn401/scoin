@@ -38,6 +38,7 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
       setResult(data);
       toast.success(`Đã thêm ${data.created} học sinh`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
     },
     onError: (err) => toast.error(errorMessage(err)),
   });

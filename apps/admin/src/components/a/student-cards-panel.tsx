@@ -33,6 +33,7 @@ export function StudentCardsPanel({ studentId, cards }: { studentId: string; car
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.student(studentId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
   };
 
   const issue = useMutation({

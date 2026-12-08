@@ -49,6 +49,7 @@ export default function StudentDetailPage() {
       setConfirmActive(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.student(id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
     },
     onError: (err) => {
       setConfirmActive(null);
