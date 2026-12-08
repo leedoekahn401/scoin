@@ -1,5 +1,5 @@
 import { WalletKind } from '@prisma/client';
-import { LedgerType, OrderStatus, Role } from '@schoolcoin/types';
+import { LedgerType, OrderStatus, Role, SepayTxStatus } from '@schoolcoin/types';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
@@ -12,6 +12,7 @@ jest.mock('../../prisma', () => ({
   prisma: {
     order: { findMany: jest.fn() },
     ledgerTransaction: { findMany: jest.fn() },
+    sepayTransaction: { findMany: jest.fn() },
     wallet: { findMany: jest.fn() },
   },
 }));
@@ -299,5 +300,134 @@ describe('outstanding balance report (FR-RPT-03)', () => {
       .set('Authorization', as(Role.ACCOUNTANT))
       .expect(400);
     expect(findWallets).not.toHaveBeenCalled();
+  });
+});
+
+describe('SePay reconciliation report (FR-RPT-04)', () => {
+  const findTransfers = prisma.sepayTransaction.findMany as jest.Mock;
+  const path = '/api/v1/admin/reports/reconciliation';
+  const range = { from: '2026-10-01', to: '2026-10-02' };
+
+  beforeEach(() => {
+    findTransfers.mockReset();
+    findTransfers.mockResolvedValue([
+      {
+        id: 100n,
+        transactionDate: new Date('2026-09-30T17:00:00Z'),
+        transferAmountVnd: 100250,
+        status: SepayTxStatus.MATCHED,
+        creditedCredits: 100,
+        remainderVnd: 250,
+      },
+      {
+        id: 101n,
+        transactionDate: new Date('2026-10-01T14:00:00Z'),
+        transferAmountVnd: 50750,
+        status: SepayTxStatus.RESOLVED,
+        creditedCredits: 50,
+        remainderVnd: 750,
+      },
+      {
+        id: 9007199254740993n,
+        transactionDate: new Date('2026-10-01T15:00:00Z'),
+        transferAmountVnd: 40000,
+        status: SepayTxStatus.UNMATCHED,
+        content: ' =1+1',
+      },
+      {
+        id: 103n,
+        transactionDate: new Date('2026-10-01T17:00:00Z'),
+        transferAmountVnd: 30000,
+        status: SepayTxStatus.IGNORED,
+        resolutionNote: 'Sai mã, "trùng"',
+      },
+      {
+        id: 104n,
+        transactionDate: new Date('2026-10-02T16:59:59Z'),
+        transferAmountVnd: 1500,
+        status: SepayTxStatus.IGNORED,
+        resolutionNote: null,
+      },
+    ]);
+  });
+
+  it('reconciles incoming transfers by bank date and preserves unmatched and ignored details', async () => {
+    const { body } = await request(server)
+      .get(path)
+      .query(range)
+      .set('Authorization', as(Role.ACCOUNTANT))
+      .expect(200);
+    expect(findTransfers).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          transferType: 'in',
+          transactionDate: {
+            gte: new Date('2026-09-30T17:00:00Z'),
+            lt: new Date('2026-10-02T17:00:00Z'),
+          },
+        },
+      }),
+    );
+    expect(body).toEqual({
+      ...range,
+      receivedVnd: 222500,
+      creditedCredits: 150,
+      remainderVnd: 1000,
+      matchedCount: 2,
+      unmatchedCount: 1,
+      ignoredCount: 2,
+      unmatched: [
+        {
+          id: '9007199254740993',
+          transactionDate: '2026-10-01T15:00:00.000Z',
+          amountVnd: 40000,
+          content: ' =1+1',
+        },
+      ],
+      ignored: [
+        {
+          id: '103',
+          transactionDate: '2026-10-01T17:00:00.000Z',
+          amountVnd: 30000,
+          reason: 'Sai mã, "trùng"',
+        },
+        {
+          id: '104',
+          transactionDate: '2026-10-02T16:59:59.000Z',
+          amountVnd: 1500,
+          reason: null,
+        },
+      ],
+    });
+  });
+
+  it('exports unresolved and ignored rows with spreadsheet-safe transfer text', async () => {
+    const response = await request(server)
+      .get(path)
+      .query({ ...range, format: 'csv' })
+      .set('Authorization', as(Role.ADMIN))
+      .expect(200)
+      .expect('Content-Type', /text\/csv/);
+    expect(response.text.split('\n')).toEqual([
+      'id,date,amount_vnd,status,content',
+      "9007199254740993,2026-10-01T15:00:00.000Z,40000,UNMATCHED,' =1+1",
+      '103,2026-10-01T17:00:00.000Z,30000,IGNORED,"Sai mã, ""trùng"""',
+      '104,2026-10-02T16:59:59.000Z,1500,IGNORED,',
+    ]);
+  });
+
+  it('rejects reversed dates and protects the transfer data with finance report permissions', async () => {
+    await request(server).get(path).query(range).expect(401);
+    await request(server)
+      .get(path)
+      .query({ ...range, format: 'csv' })
+      .set('Authorization', as(Role.CAFE_MANAGER))
+      .expect(403);
+    await request(server)
+      .get(path)
+      .query({ from: range.to, to: range.from })
+      .set('Authorization', as(Role.ACCOUNTANT))
+      .expect(400);
+    expect(findTransfers).not.toHaveBeenCalled();
   });
 });

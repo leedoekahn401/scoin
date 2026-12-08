@@ -3,7 +3,9 @@ import {
   addDays,
   LedgerType,
   OrderStatus,
+  SepayTxStatus,
   type BalancesReport,
+  type ReconciliationReport,
   type ReportRangeQuery,
   type SalesReport,
   type TopUpReport,
@@ -171,6 +173,64 @@ export class ReportsService {
       top,
     };
   }
+
+  async reconciliation(query: DateRangeParams): Promise<ReconciliationReport> {
+    const range = reportRange(query);
+    const transfers = await this.prisma.sepayTransaction.findMany({
+      where: { transferType: 'in', transactionDate: dateRange(range) },
+      orderBy: [{ transactionDate: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        transactionDate: true,
+        transferAmountVnd: true,
+        status: true,
+        creditedCredits: true,
+        remainderVnd: true,
+        content: true,
+        resolutionNote: true,
+      },
+    });
+
+    const unmatched: ReconciliationReport['unmatched'] = [];
+    const ignored: ReconciliationReport['ignored'] = [];
+    let receivedVnd = 0;
+    let creditedCredits = 0;
+    let remainderVnd = 0;
+    let matchedCount = 0;
+    for (const transfer of transfers) {
+      receivedVnd += transfer.transferAmountVnd;
+
+      if (transfer.status === SepayTxStatus.MATCHED || transfer.status === SepayTxStatus.RESOLVED) {
+        creditedCredits += transfer.creditedCredits ?? 0;
+        remainderVnd += transfer.remainderVnd ?? 0;
+        matchedCount += 1;
+        continue;
+      }
+
+      const row = {
+        id: transfer.id.toString(),
+        transactionDate: transfer.transactionDate.toISOString(),
+        amountVnd: transfer.transferAmountVnd,
+      };
+      if (transfer.status === SepayTxStatus.UNMATCHED) {
+        unmatched.push({ ...row, content: transfer.content });
+      } else if (transfer.status === SepayTxStatus.IGNORED) {
+        ignored.push({ ...row, reason: transfer.resolutionNote });
+      }
+    }
+
+    return {
+      ...range,
+      receivedVnd,
+      creditedCredits,
+      remainderVnd,
+      matchedCount,
+      unmatchedCount: unmatched.length,
+      ignoredCount: ignored.length,
+      unmatched,
+      ignored,
+    };
+  }
 }
 
 function toCsv(rows: (string | number)[][]): string {
@@ -214,6 +274,31 @@ export function balancesCsv(classes: BalancesReport['byClass']): string {
   return toCsv([
     ['class', 'students', 'total_credits'],
     ...classes.map(({ className, students, totalCredits }) => [className, students, totalCredits]),
+  ]);
+}
+
+function csvLiteral(text: string): string {
+  // Transfer descriptions and notes are text, even when a spreadsheet could parse a formula.
+  return /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(text) ? `'${text}` : text;
+}
+
+export function reconciliationCsv({ unmatched, ignored }: ReconciliationReport): string {
+  return toCsv([
+    ['id', 'date', 'amount_vnd', 'status', 'content'],
+    ...unmatched.map(({ id, transactionDate, amountVnd, content }) => [
+      id,
+      transactionDate,
+      amountVnd,
+      SepayTxStatus.UNMATCHED,
+      csvLiteral(content),
+    ]),
+    ...ignored.map(({ id, transactionDate, amountVnd, reason }) => [
+      id,
+      transactionDate,
+      amountVnd,
+      SepayTxStatus.IGNORED,
+      csvLiteral(reason ?? ''),
+    ]),
   ]);
 }
 
