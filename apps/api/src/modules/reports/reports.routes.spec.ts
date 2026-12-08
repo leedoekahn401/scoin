@@ -1,4 +1,4 @@
-import { WalletKind } from '@prisma/client';
+import { Prisma, WalletKind } from '@prisma/client';
 import { LedgerType, OrderStatus, Role, SepayTxStatus } from '@schoolcoin/types';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -10,10 +10,12 @@ import { reportsRouter } from './reports.routes';
 
 jest.mock('../../prisma', () => ({
   prisma: {
+    $transaction: jest.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
     order: { findMany: jest.fn() },
     ledgerTransaction: { findMany: jest.fn() },
-    sepayTransaction: { findMany: jest.fn() },
-    wallet: { findMany: jest.fn() },
+    sepayTransaction: { findMany: jest.fn(), count: jest.fn() },
+    topUp: { count: jest.fn() },
+    wallet: { findMany: jest.fn(), aggregate: jest.fn() },
   },
 }));
 
@@ -429,5 +431,171 @@ describe('SePay reconciliation report (FR-RPT-04)', () => {
       .set('Authorization', as(Role.ACCOUNTANT))
       .expect(400);
     expect(findTransfers).not.toHaveBeenCalled();
+  });
+});
+
+describe('admin dashboard (FR-RPT-05)', () => {
+  const path = '/api/v1/admin/reports/dashboard';
+  const orders = prisma.order.findMany as jest.Mock;
+  const topUps = prisma.ledgerTransaction.findMany as jest.Mock;
+  const unmatched = prisma.sepayTransaction.count as jest.Mock;
+  const review = prisma.topUp.count as jest.Mock;
+  const balances = prisma.wallet.aggregate as jest.Mock;
+  const transaction = prisma.$transaction as jest.Mock;
+
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: new Date('2026-10-02T17:30:00Z'),
+      doNotFake: ['nextTick', 'setImmediate', 'setTimeout'],
+    });
+    for (const query of [orders, topUps, unmatched, review, balances]) query.mockReset();
+    transaction.mockClear();
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  it('returns today’s totals, the seven-day series and recent orders from one snapshot', async () => {
+    orders
+      .mockResolvedValueOnce([
+        { createdAt: new Date('2026-09-26T17:00:00Z'), totalCredits: 10 },
+        { createdAt: new Date('2026-10-02T16:59:59Z'), totalCredits: 60 },
+        { createdAt: new Date('2026-10-02T17:00:00Z'), totalCredits: 25 },
+        { createdAt: new Date('2026-10-02T17:10:00Z'), totalCredits: 40 },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'order-1',
+          studentId: 'student-1',
+          student: { fullName: 'Mai', className: '6A' },
+          cardId: 'card-1',
+          cashierId: 'cashier-1',
+          cashier: { fullName: 'Lan' },
+          totalCredits: 35,
+          status: OrderStatus.VOIDED,
+          pinVerified: false,
+          idempotencyKey: 'order-key',
+          voidedAt: new Date('2026-10-02T17:09:00Z'),
+          voidedById: 'cashier-1',
+          voidReason: 'Nhập nhầm',
+          createdAt: new Date('2026-10-02T17:05:00Z'),
+          items: [
+            {
+              id: 'line-1',
+              orderId: 'order-1',
+              menuItemId: 'noodles',
+              nameSnapshot: 'Mì xào',
+              unitPriceCredits: 35,
+              quantity: 1,
+            },
+          ],
+        },
+      ]);
+    topUps.mockResolvedValue([
+      { createdAt: new Date('2026-10-02T16:59:59Z'), amountCredits: 20 },
+      { createdAt: new Date('2026-10-02T17:00:00Z'), amountCredits: 45 },
+    ]);
+    unmatched.mockResolvedValue(2);
+    review.mockResolvedValue(3);
+    balances.mockResolvedValue({ _sum: { balanceCredits: 205 } });
+
+    const { body } = await request(server)
+      .get(path)
+      .set('Authorization', as(Role.CAFE_MANAGER))
+      .expect(200);
+    const dates = {
+      gte: new Date('2026-09-26T17:00:00Z'),
+      lt: new Date('2026-10-03T17:00:00Z'),
+    };
+    expect(orders).toHaveBeenNthCalledWith(1, {
+      where: { status: OrderStatus.COMPLETED, createdAt: dates },
+      select: { createdAt: true, totalCredits: true },
+    });
+    expect(orders).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 8 }),
+    );
+    expect(topUps).toHaveBeenCalledWith({
+      where: { type: { in: [LedgerType.TOPUP_SEPAY, LedgerType.TOPUP_CASH] }, createdAt: dates },
+      select: { createdAt: true, amountCredits: true },
+    });
+    expect(unmatched).toHaveBeenCalledWith({
+      where: { transferType: 'in', status: SepayTxStatus.UNMATCHED },
+    });
+    expect(review).toHaveBeenCalledWith({ where: { needsReview: true } });
+    expect(balances).toHaveBeenCalledWith({
+      where: { kind: WalletKind.STUDENT },
+      _sum: { balanceCredits: true },
+    });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(transaction).toHaveBeenCalledWith(expect.any(Array), {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    });
+
+    const days = [
+      '2026-09-27',
+      '2026-09-28',
+      '2026-09-29',
+      '2026-09-30',
+      '2026-10-01',
+      '2026-10-02',
+      '2026-10-03',
+    ];
+    const series = (amounts: number[]) =>
+      days.map((date, index) => ({ date, totalCredits: amounts[index] }));
+    expect(body).toMatchObject({
+      todaySalesCredits: 65,
+      todayOrderCount: 2,
+      todayTopUpsCredits: 45,
+      todayTopUpCount: 1,
+      unmatchedPayments: 2,
+      topUpsToReview: 3,
+      outstandingCredits: 205,
+      salesLast7Days: series([10, 0, 0, 0, 0, 60, 65]),
+      topUpsLast7Days: series([0, 0, 0, 0, 0, 20, 45]),
+      recentOrders: [
+        {
+          id: 'order-1',
+          studentName: 'Mai',
+          className: '6A',
+          cashierName: 'Lan',
+          status: OrderStatus.VOIDED,
+          createdAt: '2026-10-02T17:05:00.000Z',
+          voidedAt: '2026-10-02T17:09:00.000Z',
+          items: [{ nameSnapshot: 'Mì xào', unitPriceCredits: 35, quantity: 1 }],
+        },
+      ],
+    });
+  });
+
+  it('fills inactive days and empty totals with zero', async () => {
+    orders.mockResolvedValue([]);
+    topUps.mockResolvedValue([]);
+    unmatched.mockResolvedValue(0);
+    review.mockResolvedValue(0);
+    balances.mockResolvedValue({ _sum: { balanceCredits: null } });
+    const { body } = await request(server)
+      .get(path)
+      .set('Authorization', as(Role.ADMIN))
+      .expect(200);
+    expect(body).toMatchObject({
+      todaySalesCredits: 0,
+      todayOrderCount: 0,
+      todayTopUpsCredits: 0,
+      todayTopUpCount: 0,
+      unmatchedPayments: 0,
+      topUpsToReview: 0,
+      outstandingCredits: 0,
+      recentOrders: [],
+    });
+    expect(
+      body.salesLast7Days.map(({ totalCredits }: { totalCredits: number }) => totalCredits),
+    ).toEqual(Array(7).fill(0));
+    expect(body.topUpsLast7Days).toEqual(body.salesLast7Days);
+  });
+
+  it('protects the dashboard with the shared sales report permissions', async () => {
+    await request(server).get(path).expect(401);
+    await request(server).get(path).set('Authorization', as(Role.CASHIER)).expect(403);
+    expect(transaction).not.toHaveBeenCalled();
   });
 });

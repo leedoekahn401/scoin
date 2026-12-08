@@ -1,10 +1,11 @@
-import { WalletKind, type PrismaClient } from '@prisma/client';
+import { Prisma, WalletKind, type PrismaClient } from '@prisma/client';
 import {
   addDays,
   LedgerType,
   OrderStatus,
   SepayTxStatus,
   type BalancesReport,
+  type DashboardReport,
   type ReconciliationReport,
   type ReportRangeQuery,
   type SalesReport,
@@ -14,6 +15,9 @@ import { dateRange, type DateRangeParams } from '../../common/http/query';
 import { creditsToVnd } from '../../common/utils/money';
 import { vnToday } from '../../common/utils/vn-day';
 import { prisma } from '../../prisma';
+import { orderInclude, toOrder } from '../pos/order-view';
+
+const topUpTypes = [LedgerType.TOPUP_SEPAY, LedgerType.TOPUP_CASH];
 
 function reportDay(date?: Date): string {
   return vnToday(date).toISOString().slice(0, 10);
@@ -27,6 +31,28 @@ function reportRange(query: DateRangeParams): ReportRangeQuery {
 function* reportDays({ from, to }: ReportRangeQuery): Generator<string> {
   for (let date = from; date < to; date = addDays(date, 1)) yield date;
   yield to;
+}
+
+function dailyActivity<T extends { createdAt: Date }>(
+  range: ReportRangeQuery,
+  rows: T[],
+  credits: (row: T) => number,
+) {
+  const byDay = new Map<string, { totalCredits: number; count: number }>();
+  for (const row of rows) {
+    const date = reportDay(row.createdAt);
+    const day = byDay.get(date) ?? { totalCredits: 0, count: 0 };
+    day.totalCredits += credits(row);
+    day.count += 1;
+    byDay.set(date, day);
+  }
+  return {
+    today: byDay.get(range.to) ?? { totalCredits: 0, count: 0 },
+    series: Array.from(reportDays(range), (date) => ({
+      date,
+      totalCredits: byDay.get(date)?.totalCredits ?? 0,
+    })),
+  };
 }
 
 export class ReportsService {
@@ -107,7 +133,7 @@ export class ReportsService {
     // Each ledger transaction carries the posted amount once, independently of its two wallet entries.
     const postings = await this.prisma.ledgerTransaction.findMany({
       where: {
-        type: { in: [LedgerType.TOPUP_SEPAY, LedgerType.TOPUP_CASH] },
+        type: { in: topUpTypes },
         createdAt: dateRange(range),
       },
       select: { type: true, amountCredits: true, createdAt: true },
@@ -229,6 +255,55 @@ export class ReportsService {
       ignoredCount: ignored.length,
       unmatched,
       ignored,
+    };
+  }
+
+  async dashboard(): Promise<DashboardReport> {
+    const today = reportDay();
+    const range = { from: addDays(today, -6), to: today };
+    const createdAt = dateRange(range);
+    // A single snapshot keeps counts, balances and recent orders consistent during checkouts.
+    const [orders, topUps, unmatchedPayments, topUpsToReview, balances, recentOrders] =
+      await this.prisma.$transaction(
+        [
+          this.prisma.order.findMany({
+            where: { status: OrderStatus.COMPLETED, createdAt },
+            select: { createdAt: true, totalCredits: true },
+          }),
+          this.prisma.ledgerTransaction.findMany({
+            where: { type: { in: topUpTypes }, createdAt },
+            select: { createdAt: true, amountCredits: true },
+          }),
+          this.prisma.sepayTransaction.count({
+            where: { transferType: 'in', status: SepayTxStatus.UNMATCHED },
+          }),
+          this.prisma.topUp.count({ where: { needsReview: true } }),
+          this.prisma.wallet.aggregate({
+            where: { kind: WalletKind.STUDENT },
+            _sum: { balanceCredits: true },
+          }),
+          this.prisma.order.findMany({
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            take: 8,
+            include: orderInclude,
+          }),
+        ],
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+
+    const sales = dailyActivity(range, orders, (order) => order.totalCredits);
+    const topUpActivity = dailyActivity(range, topUps, (topUp) => topUp.amountCredits);
+    return {
+      todaySalesCredits: sales.today.totalCredits,
+      todayOrderCount: sales.today.count,
+      todayTopUpsCredits: topUpActivity.today.totalCredits,
+      todayTopUpCount: topUpActivity.today.count,
+      unmatchedPayments,
+      topUpsToReview,
+      outstandingCredits: balances._sum.balanceCredits ?? 0,
+      salesLast7Days: sales.series,
+      topUpsLast7Days: topUpActivity.series,
+      recentOrders: recentOrders.map(toOrder),
     };
   }
 }

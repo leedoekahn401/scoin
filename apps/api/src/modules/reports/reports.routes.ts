@@ -3,7 +3,6 @@ import { Router } from 'express';
 import { dateRangeQuery } from '../../common/http/query';
 import { parsedQuery } from '../../common/http/request';
 import { CsvResponse, route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
 import { z } from '../../common/zod';
 import {
   balancesCsv,
@@ -94,5 +93,5 @@ route(reportsRouter, {
   name: 'dashboard',
   tag,
   roles: PERMISSIONS.SALES_REPORTS,
-  handler: () => notImplemented('FR-RPT-05'),
+  handler: () => reportsService.dashboard(),
 });
