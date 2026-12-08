@@ -3,6 +3,7 @@
 import { useApi } from '@schoolcoin/api-client/react';
 import {
   BrandMark,
+  Button,
   CoinMark,
   DEMO_TOOLS,
   formatTime,
@@ -10,9 +11,12 @@ import {
   useCardScanner,
 } from '@schoolcoin/ui';
 import { useQuery } from '@tanstack/react-query';
+import { Camera } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { queryKeys } from '@/lib/query-keys';
+
+import { WebcamScanDialog } from './webcam-scan-dialog';
 
 type Props = {
   onScanned: (cardCode: string) => void;
@@ -38,7 +42,8 @@ function Clock() {
 
 export function IdleView({ onScanned }: Props) {
   const api = useApi();
-  useCardScanner(onScanned);
+  const [webcamOpen, setWebcamOpen] = useState(false);
+  useCardScanner(onScanned, { enabled: !webcamOpen });
 
   const demoCards = useQuery({
     queryKey: queryKeys.demoCards,
@@ -88,7 +93,25 @@ export function IdleView({ onScanned }: Props) {
           Quét thẻ học sinh để bắt đầu
         </h1>
         <p className="mt-3 text-xl text-ink-muted">Đưa mã QR trên thẻ vào máy quét</p>
+        <Button
+          variant="secondary"
+          size="xl"
+          leadingIcon={<Camera />}
+          onClick={() => setWebcamOpen(true)}
+          className="mt-8"
+        >
+          Quét bằng camera
+        </Button>
       </div>
+
+      <WebcamScanDialog
+        open={webcamOpen}
+        onClose={() => setWebcamOpen(false)}
+        onCode={(code) => {
+          setWebcamOpen(false);
+          onScanned(code);
+        }}
+      />
 
       {DEMO_TOOLS && demoCards.data && demoCards.data.length > 0 && (
         <div className="absolute inset-x-0 bottom-8 flex flex-col items-center gap-3">
