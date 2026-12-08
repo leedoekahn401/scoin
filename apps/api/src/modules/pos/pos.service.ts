@@ -24,14 +24,7 @@ import {
 import { settingsService, type SettingsService } from '../settings/settings.service';
 import { verifyStudentPin } from '../students/student-pin';
 import { walletService, type WalletService } from '../wallet/wallet.service';
-
-const orderInclude = {
-  student: { select: { fullName: true, className: true } },
-  cashier: { select: { fullName: true } },
-  items: { orderBy: { createdAt: 'asc' } },
-} satisfies Prisma.OrderInclude;
-
-type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
+import { orderInclude, toOrder, type OrderRow } from './order-view';
 
 interface Limited {
   dailyLimitCredits: number | null;
@@ -298,34 +291,6 @@ export class PosService {
       console.error('Low-balance alert failed', err);
     });
   }
-}
-
-function toOrder(row: OrderRow): Order {
-  return {
-    id: row.id,
-    studentId: row.studentId,
-    studentName: row.student.fullName,
-    className: row.student.className,
-    cardId: row.cardId,
-    cashierId: row.cashierId,
-    cashierName: row.cashier.fullName,
-    totalCredits: row.totalCredits,
-    status: row.status,
-    pinVerified: row.pinVerified,
-    idempotencyKey: row.idempotencyKey,
-    voidedAt: row.voidedAt?.toISOString() ?? null,
-    voidedById: row.voidedById,
-    voidReason: row.voidReason,
-    createdAt: row.createdAt.toISOString(),
-    items: row.items.map((i) => ({
-      id: i.id,
-      orderId: i.orderId,
-      menuItemId: i.menuItemId,
-      nameSnapshot: i.nameSnapshot,
-      unitPriceCredits: i.unitPriceCredits,
-      quantity: i.quantity,
-    })),
-  };
 }
 
 export const posService = new PosService(

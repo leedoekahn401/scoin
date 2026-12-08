@@ -2089,7 +2089,13 @@ export interface operations {
   };
   admin_reports_sales: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description First day, YYYY-MM-DD (Vietnam time) */
+        from?: string;
+        /** @description Last day, YYYY-MM-DD (Vietnam time), inclusive */
+        to?: string;
+        format?: 'json' | 'csv';
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2100,13 +2106,22 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': unknown;
+          'text/csv': string;
+        };
       };
     };
   };
   admin_reports_topups: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description First day, YYYY-MM-DD (Vietnam time) */
+        from?: string;
+        /** @description Last day, YYYY-MM-DD (Vietnam time), inclusive */
+        to?: string;
+        format?: 'json' | 'csv';
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2117,13 +2132,18 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': unknown;
+          'text/csv': string;
+        };
       };
     };
   };
   admin_reports_balances: {
     parameters: {
-      query?: never;
+      query?: {
+        format?: 'json' | 'csv';
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2134,13 +2154,22 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': unknown;
+          'text/csv': string;
+        };
       };
     };
   };
   admin_reports_reconciliation: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description First day, YYYY-MM-DD (Vietnam time) */
+        from?: string;
+        /** @description Last day, YYYY-MM-DD (Vietnam time), inclusive */
+        to?: string;
+        format?: 'json' | 'csv';
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2151,7 +2180,10 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': unknown;
+          'text/csv': string;
+        };
       };
     };
   };
