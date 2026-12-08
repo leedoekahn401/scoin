@@ -1,8 +1,6 @@
 'use client';
 
 import { useApi } from '@schoolcoin/api-client/react';
-import { isApiError } from '@schoolcoin/api-client';
-import type { PosLookupResult } from '@schoolcoin/types';
 import {
   Avatar,
   Button,
@@ -13,9 +11,7 @@ import {
   Money,
   Notice,
   Select,
-  errorMessage,
   formatCredits,
-  useCardScanner,
 } from '@schoolcoin/ui';
 import { useQuery } from '@tanstack/react-query';
 import { ScanLine, X } from 'lucide-react';
@@ -23,61 +19,42 @@ import { useEffect, useState } from 'react';
 
 import { queryKeys } from '@/lib/query-keys';
 
+import type { ScannedStudent } from './use-student-lookup';
+
 interface StudentCardProps {
-  student: (PosLookupResult & { cardCode: string }) | null;
-  onStudent: (student: (PosLookupResult & { cardCode: string }) | null) => void;
-  scanEnabled: boolean;
+  student: ScannedStudent | null;
+  onClear: () => void;
+  onLookup: (code: string) => Promise<boolean>;
+  pending: boolean;
+  error: string | null;
+  onClearError: () => void;
 }
 
-export function StudentCard({ student, onStudent, scanEnabled }: StudentCardProps) {
-  const api = useApi();
-  const [manualCode, setManualCode] = useState('');
-  const [lookupError, setLookupError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    if (!student) setLookupError(null);
-  }, [student]);
-
-  const demoCards = useQuery({
-    queryKey: queryKeys.demoCards,
-    queryFn: () => api.dev.demoCards(),
-    enabled: DEMO_TOOLS && !student,
-  });
-
-  async function lookup(code: string) {
-    const trimmed = code.trim();
-    if (!trimmed || pending) return;
-    setPending(true);
-    setLookupError(null);
-    try {
-      const result = await api.pos.lookup({ cardCode: trimmed });
-      onStudent({ ...result, cardCode: trimmed });
-      setManualCode('');
-    } catch (err) {
-      if (isApiError(err, 'CARD_NOT_FOUND') || isApiError(err, 'CARD_INACTIVE')) {
-        setLookupError('Thẻ không hợp lệ — vui lòng đến văn phòng.');
-      } else {
-        setLookupError(errorMessage(err));
-      }
-    } finally {
-      setPending(false);
-    }
-  }
-
-  useCardScanner((code) => void lookup(code), { enabled: scanEnabled && !student && !pending });
-
+/**
+ * The student panel (FR-POS-04): before a scan it offers manual entry and
+ * (in demo builds) the seeded cards; after a scan it shows who is
+ * paying so the cashier can match the face to the card. The USB scanner is
+ * handled by the page, so it works on every state of this panel.
+ */
+export function StudentCard({
+  student,
+  onClear,
+  onLookup,
+  pending,
+  error,
+  onClearError,
+}: StudentCardProps) {
   useEffect(() => {
     if (!student) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onStudent(null);
+        onClear();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [student, onStudent]);
+  }, [student, onClear]);
 
   if (student) {
     return (
@@ -92,7 +69,7 @@ export function StudentCard({ student, onStudent, scanEnabled }: StudentCardProp
                 </p>
                 <p className="mt-0.5 text-sm text-ink-muted">Lớp {student.className}</p>
               </div>
-              <IconButton label="Đổi học sinh (Esc)" onClick={() => onStudent(null)}>
+              <IconButton label="Đổi học sinh (Esc)" onClick={onClear}>
                 <X />
               </IconButton>
             </div>
@@ -116,18 +93,40 @@ export function StudentCard({ student, onStudent, scanEnabled }: StudentCardProp
       </div>
     );
   }
+
+  return (
+    <ScanPrompt onLookup={onLookup} pending={pending} error={error} onClearError={onClearError} />
+  );
+}
+
+/** Shown until a card is read; unmounts (and forgets the typed code) once it is. */
+function ScanPrompt({
+  onLookup,
+  pending,
+  error,
+  onClearError,
+}: Omit<StudentCardProps, 'student' | 'onClear'>) {
+  const api = useApi();
+  const [manualCode, setManualCode] = useState('');
+
+  const demoCards = useQuery({
+    queryKey: queryKeys.demoCards,
+    queryFn: () => api.dev.demoCards(),
+    enabled: DEMO_TOOLS,
+  });
+
   return (
     <div className="border-b border-border p-4">
       <div className="flex flex-col gap-3 rounded-[var(--ui-radius)] border border-dashed border-border-strong bg-paper-bg p-4">
-        <div className="flex items-center gap-2 text-sm font-medium text-ink-fg">
+        <p className="flex items-center gap-2 text-sm font-medium text-ink-fg">
           <ScanLine className="size-5 text-ink-muted" />
-          Quét thẻ học sinh
-        </div>
+          {pending ? 'Đang tìm học sinh…' : 'Quét thẻ học sinh'}
+        </p>
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void lookup(manualCode);
+            void onLookup(manualCode);
           }}
         >
           <Field label="Nhập mã thẻ" className="min-w-0 flex-1">
@@ -137,9 +136,11 @@ export function StudentCard({ student, onStudent, scanEnabled }: StudentCardProp
                 value={manualCode}
                 onChange={(e) => {
                   setManualCode(e.target.value);
-                  setLookupError(null);
+                  onClearError();
                 }}
                 placeholder="Nhập mã thẻ"
+                inputSize="lg"
+                autoComplete="off"
                 disabled={pending}
               />
             )}
@@ -147,6 +148,7 @@ export function StudentCard({ student, onStudent, scanEnabled }: StudentCardProp
           <Button
             type="submit"
             variant="secondary"
+            size="lg"
             disabled={pending || manualCode.trim().length === 0}
           >
             Tìm
@@ -160,7 +162,7 @@ export function StudentCard({ student, onStudent, scanEnabled }: StudentCardProp
                 defaultValue=""
                 onChange={(e) => {
                   const code = e.target.value;
-                  if (code) void lookup(code);
+                  if (code) void onLookup(code);
                   e.target.value = '';
                 }}
               >
@@ -174,7 +176,7 @@ export function StudentCard({ student, onStudent, scanEnabled }: StudentCardProp
             )}
           </Field>
         )}
-        {lookupError && <Notice tone="danger">{lookupError}</Notice>}
+        {error && <Notice tone="danger">{error}</Notice>}
       </div>
     </div>
   );

@@ -2,9 +2,7 @@
 
 import { useApi } from '@schoolcoin/api-client/react';
 import { isApiError } from '@schoolcoin/api-client';
-import type { CreateOrderResult, PosLookupResult } from '@schoolcoin/types';
-
-type StudentWithCode = PosLookupResult & { cardCode: string };
+import type { CreateOrderResult } from '@schoolcoin/types';
 import {
   Button,
   EmptyState,
@@ -13,6 +11,7 @@ import {
   Notice,
   errorMessage,
   newIdempotencyKey,
+  useCardScanner,
 } from '@schoolcoin/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, ShoppingBag } from 'lucide-react';
@@ -26,6 +25,7 @@ import { MenuGrid } from '@/components/menu-grid';
 import { PinDialog } from '@/components/pin-dialog';
 import { StudentCard } from '@/components/student-card';
 import { useCart } from '@/components/use-cart';
+import { useStudentLookup, type ScannedStudent } from '@/components/use-student-lookup';
 import { queryKeys } from '@/lib/query-keys';
 
 type DeclineState = { message: string } | null;
@@ -35,7 +35,7 @@ export default function SellPage() {
   const queryClient = useQueryClient();
   const cart = useCart();
 
-  const [student, setStudent] = useState<StudentWithCode | null>(null);
+  const [student, setStudent] = useState<ScannedStudent | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey());
   const [pinOpen, setPinOpen] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -61,6 +61,22 @@ export default function SellPage() {
     setCharging(false);
     setIdempotencyKey(newIdempotencyKey());
   }, [cart]);
+
+  const showStudent = useCallback((next: ScannedStudent) => {
+    setStudent(next);
+    setNetworkError(false);
+    setDecline(null);
+    // A different card is a different order: never reuse the previous key.
+    setIdempotencyKey(newIdempotencyKey());
+  }, []);
+  const studentLookup = useStudentLookup(showStudent);
+
+  const clearLookupError = studentLookup.clearError;
+  const clearStudent = useCallback(() => {
+    setStudent(null);
+    setNetworkError(false);
+    clearLookupError();
+  }, [clearLookupError]);
 
   const pinThreshold = student?.pinThreshold ?? 0;
 
@@ -153,6 +169,17 @@ export default function SellPage() {
 
   const anyModalOpen = pinOpen || Boolean(decline);
 
+  // FR-POS-09: the USB scanner works on every state of the sell screen. A scan
+  // on the "paid" screen starts the next order at once; a scan while a student
+  // is shown swaps the student and keeps the cart.
+  useCardScanner(
+    (code) => {
+      if (success) resetForNewOrder();
+      void studentLookup.lookup(code);
+    },
+    { enabled: !anyModalOpen && !charging && !studentLookup.pending },
+  );
+
   if (menuQuery.isPending) {
     return <LoadingBlock className="h-full min-h-0" />;
   }
@@ -210,12 +237,11 @@ export default function SellPage() {
           <>
             <StudentCard
               student={student}
-              onStudent={(next) => {
-                setStudent(next);
-                setNetworkError(false);
-                setDecline(null);
-              }}
-              scanEnabled={!anyModalOpen}
+              onClear={clearStudent}
+              onLookup={studentLookup.lookup}
+              pending={studentLookup.pending}
+              error={studentLookup.error}
+              onClearError={studentLookup.clearError}
             />
             <CartPanel
               lines={cart.lines}
