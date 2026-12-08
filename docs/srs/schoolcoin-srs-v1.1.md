@@ -980,18 +980,19 @@ The split follows module ownership so people rarely edit the same files.
 | FE-1 · Lê Đình Vĩnh   | packages/ui and api-client, parent app, kiosk app                                                                                                                                                                                                   |
 | FE-2 · Hoàng Anh      | POS app; admin reports and dashboard screens with BE-4                                                                                                                                                                                              |
 
-BE-4 builds the admin page, the largest front-end; FE-2 helps with its reports and dashboard screens in Sprint 4.
+BE-4 builds the admin page, the largest front-end; FE-2 helps with its reports and dashboard screens in Sprint 3.
 
 ## B13. Milestones
 
-The plan runs over weeks 9–16 of the semester in four 2-week sprints. The sprint plan sheet breaks each sprint into tasks with owners and story points.
+The plan runs over weeks 9–16 of the semester: a preparation week, three 2-week sprints and a final demo week. The sprint plan sheet breaks each sprint into tasks with owners and story points.
 
-| Sprint                 | Weeks | Deliverables                                                                                                                                             |
-| ---------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 — Foundation         | 9–10  | Monorepo, Docker Compose, CI; Prisma schema and migrations; auth and roles; seed data; ui package and sign-in screens in all four apps; SRS v1 submitted |
-| 2 — Pay at the counter | 11–12 | Wallet and ledger, menu, POS lookup / charge / void; students, cards, PINs and menu in admin; POS usable end to end with cash top-ups                    |
-| 3 — Money in           | 13–14 | Top-ups, SePay webhook, SSE; parent app (children, transactions, top-up, controls); kiosk and credit requests; notifications                             |
-| 4 — Control and polish | 15–16 | Unmatched payments, refunds, adjustments, reports, audit log; concurrency and end-to-end tests; deployment; demo rehearsal and final report              |
+| Sprint                 | Weeks | Deliverables                                                                                                                                                                                                             |
+| ---------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Preparation            | 9     | Monorepo, Docker Compose, CI; Prisma schema and first migration; Swagger and API conventions; seed data; ui package and api-client; POS main screen on mock data; SRS v1 submitted                                       |
+| 1 — Pay at the counter | 10–11 | Auth and roles; wallet and ledger; POS lookup / charge / void; students, cards, PINs, parent accounts, staff and menu in admin; cash top-ups; concurrency test; sign-in screens; POS usable end to end with cash top-ups |
+| 2 — Money in           | 12–13 | Top-ups, SePay webhook, SSE; parental controls; parent app (children, transactions, top-up, controls); kiosk and credit requests; notifications; staff, kiosk devices and settings in admin; POS polish                  |
+| 3 — Control and polish | 14–15 | Unmatched payments, refunds, adjustments, reports, audit log, consistency check; end-to-end, load and Playwright tests; deployment; feature freeze from mid-week 15                                                      |
+| Final demo             | 16    | Demo rehearsal, slides and final report; live demo                                                                                                                                                                       |
 
 **Demo script (about 8 minutes):**
 
@@ -1017,4 +1018,4 @@ These weren't discussed explicitly; they are proposals the team can change:
 - Kiosk devices must be registered; the kiosk screen signs out after 30 seconds idle.
 - At most 3 credit requests per student per day; requests expire after 7 days.
 - Vietnamese user interface; this document in English.
-- Weeks 9–16, four 2-week sprints (see B13).
+- Weeks 9–16: a preparation week, three 2-week sprints and a final demo week (see B13).
