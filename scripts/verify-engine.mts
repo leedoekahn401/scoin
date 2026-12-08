@@ -332,8 +332,11 @@ engine.unlinkParent(admin, unlinkedStudent.id, secondParent.id);
 ok(engine.getStudent(admin, unlinkedStudent.id).parents.length === 1, 'parent unlinked cleanly');
 ok(
   engine.listAuditLogs(admin, {}).items.some((a) => a.action === 'parent.create') &&
-    engine.listAuditLogs(admin, {}).items.some((a) => a.action === 'family.link'),
-  'audit log records parent.create and family.link',
+    engine.listAuditLogs(admin, {}).items.some((a) => a.action === 'family.link') &&
+    engine
+      .listAuditLogs(admin, { action: 'parent.,family.' })
+      .items.every((a) => a.action.startsWith('parent.') || a.action.startsWith('family.')),
+  'audit log records parent.create and family.link and supports grouped prefix filtering',
 );
 
 console.log('Refunds and deactivation (BR-14)');

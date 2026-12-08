@@ -1,6 +1,7 @@
 import { formatNumber } from '@schoolcoin/ui';
 
 const ACTION_LABELS: Record<string, string> = {
+  // MockEngine dot-case actions
   'card.issue': 'Cấp thẻ mới',
   'card.lock': 'Khóa thẻ',
   'card.replace': 'Thay thẻ',
@@ -33,6 +34,31 @@ const ACTION_LABELS: Record<string, string> = {
   'user.update': 'Sửa nhân viên',
   'wallet.adjust': 'Điều chỉnh số dư',
   'wallet.refund': 'Hoàn tiền',
+  // Express API UPPER_SNAKE_CASE actions
+  ADJUSTMENT_CREATED: 'Điều chỉnh số dư',
+  CARD_ISSUED: 'Cấp thẻ mới',
+  CARD_LOCKED: 'Khóa thẻ',
+  CASH_TOPUP_CREATED: 'Nạp tiền mặt',
+  CONSISTENCY_CHECK: 'Kiểm tra đối chiếu sổ cái',
+  KIOSK_REGISTERED: 'Đăng ký kiosk',
+  KIOSK_REVOKED: 'Thu hồi kiosk',
+  MENU_CATEGORY_CREATED: 'Tạo danh mục',
+  MENU_CATEGORY_UPDATED: 'Sửa danh mục',
+  MENU_ITEM_CREATED: 'Tạo món mới',
+  MENU_ITEM_UPDATED: 'Sửa món',
+  PARENT_CREATED: 'Tạo tài khoản phụ huynh',
+  PARENT_LINKED: 'Liên kết phụ huynh',
+  PARENT_UNLINKED: 'Gỡ liên kết phụ huynh',
+  PIN_SET: 'Đặt mã PIN',
+  REFUND_CREATED: 'Hoàn tiền',
+  SEPAY_TX_ASSIGNED: 'Gán giao dịch chuyển khoản',
+  SEPAY_TX_IGNORED: 'Bỏ qua giao dịch chuyển khoản',
+  SETTINGS_UPDATED: 'Cập nhật cài đặt',
+  STUDENT_CREATED: 'Thêm học sinh',
+  STUDENT_UPDATED: 'Sửa thông tin học sinh',
+  STUDENTS_IMPORTED: 'Nhập danh sách học sinh',
+  USER_CREATED: 'Tạo nhân viên',
+  USER_UPDATED: 'Sửa nhân viên',
 };
 
 export function auditActionLabel(action: string): string | null {

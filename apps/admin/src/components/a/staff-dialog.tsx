@@ -83,7 +83,7 @@ export function StaffDialog({
 
   const invalidateUsers = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.usersAll });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.audit({}) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
   };
 
   const save = useMutation({

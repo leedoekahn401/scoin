@@ -2314,10 +2314,21 @@ export class MockEngine {
 
   listAuditLogs(ctx: Ctx, query: AuditLogQuery = {}): AuditLogPage {
     this.requireCap(ctx, Capability.VIEW_AUDIT_LOG);
+    const prefixes = query.action
+      ? query.action
+          .split(',')
+          .map((part) => part.trim().toLowerCase())
+          .filter(Boolean)
+      : [];
+    const entity = query.entity?.trim().toLowerCase();
     const rows = this.db.auditLogs
       .filter((a) => (query.actorId ? a.actorId === query.actorId : true))
-      .filter((a) => (query.action ? a.action.startsWith(query.action) : true))
-      .filter((a) => (query.entity ? a.entity === query.entity : true))
+      .filter((a) =>
+        prefixes.length > 0
+          ? prefixes.some((prefix) => a.action.toLowerCase().startsWith(prefix))
+          : true,
+      )
+      .filter((a) => (entity ? a.entity.toLowerCase() === entity : true))
       .filter((a) => (query.from ? vnDate(a.createdAt) >= query.from : true))
       .filter((a) => (query.to ? vnDate(a.createdAt) <= query.to : true))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

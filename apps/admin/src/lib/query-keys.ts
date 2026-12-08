@@ -24,6 +24,7 @@ export const queryKeys = {
   reconciliation: (from: string, to: string) =>
     ['admin', 'reports', 'reconciliation', from, to] as const,
   audit: (params: object = {}) => ['admin', 'audit', params] as const,
+  auditAll: ['admin', 'audit'] as const,
   settings: ['admin', 'settings'] as const,
   kiosks: ['admin', 'kiosks'] as const,
 };
