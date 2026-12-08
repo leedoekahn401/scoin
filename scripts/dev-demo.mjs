@@ -11,9 +11,14 @@ const env = {
   NEXT_TELEMETRY_DISABLED: '1',
 };
 
-const child = spawn('pnpm', ['exec', 'turbo', 'run', 'dev', '--concurrency=6'], {
-  stdio: 'inherit',
-  env,
-  shell: true,
-});
+// The Express API (needs Postgres) is left out: the mock API stands in for it.
+const child = spawn(
+  'pnpm',
+  ['exec', 'turbo', 'run', 'dev', '--concurrency=8', '--filter=!@schoolcoin/api'],
+  {
+    stdio: 'inherit',
+    env,
+    shell: true,
+  },
+);
 child.on('exit', (code) => process.exit(code ?? 0));
