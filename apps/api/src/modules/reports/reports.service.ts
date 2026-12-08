@@ -1,8 +1,9 @@
-import type { PrismaClient } from '@prisma/client';
+import { WalletKind, type PrismaClient } from '@prisma/client';
 import {
   addDays,
   LedgerType,
   OrderStatus,
+  type BalancesReport,
   type ReportRangeQuery,
   type SalesReport,
   type TopUpReport,
@@ -134,24 +135,86 @@ export class ReportsService {
       ),
     };
   }
+
+  async balances(): Promise<BalancesReport> {
+    const wallets = await this.prisma.wallet.findMany({
+      where: { kind: WalletKind.STUDENT },
+      orderBy: [{ balanceCredits: 'desc' }, { studentId: 'asc' }],
+      select: {
+        balanceCredits: true,
+        student: { select: { id: true, fullName: true, className: true } },
+      },
+    });
+
+    const byClass = new Map<string, BalancesReport['byClass'][number]>();
+    const top: BalancesReport['top'] = [];
+    let totalOutstandingCredits = 0;
+    let walletCount = 0;
+    for (const { balanceCredits, student } of wallets) {
+      if (!student) continue;
+
+      const { id: studentId, fullName, className } = student;
+      const row = byClass.get(className) ?? { className, totalCredits: 0, students: 0 };
+      row.totalCredits += balanceCredits;
+      row.students += 1;
+      byClass.set(className, row);
+      totalOutstandingCredits += balanceCredits;
+      walletCount += 1;
+
+      if (top.length < 10) top.push({ studentId, fullName, className, balanceCredits });
+    }
+
+    return {
+      totalOutstandingCredits,
+      walletCount,
+      byClass: [...byClass.values()].sort((a, b) => a.className.localeCompare(b.className)),
+      top,
+    };
+  }
+}
+
+function toCsv(rows: (string | number)[][]): string {
+  return rows
+    .map((row) =>
+      row
+        .map((cell) => {
+          const text = String(cell);
+          return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+        })
+        .join(','),
+    )
+    .join('\n');
 }
 
 export function salesCsv(days: SalesReport['byDay']): string {
-  return [
-    'date,orders,total_credits,total_vnd',
-    ...days.map(({ date, orderCount, totalCredits }) =>
-      [date, orderCount, totalCredits, creditsToVnd(totalCredits)].join(','),
-    ),
-  ].join('\n');
+  return toCsv([
+    ['date', 'orders', 'total_credits', 'total_vnd'],
+    ...days.map(({ date, orderCount, totalCredits }) => [
+      date,
+      orderCount,
+      totalCredits,
+      creditsToVnd(totalCredits),
+    ]),
+  ]);
 }
 
 export function topUpsCsv(days: TopUpReport['byDay']): string {
-  return [
-    'date,sepay_credits,cash_credits,total_credits',
-    ...days.map(({ date, sepayCredits, cashCredits }) =>
-      [date, sepayCredits, cashCredits, sepayCredits + cashCredits].join(','),
-    ),
-  ].join('\n');
+  return toCsv([
+    ['date', 'sepay_credits', 'cash_credits', 'total_credits'],
+    ...days.map(({ date, sepayCredits, cashCredits }) => [
+      date,
+      sepayCredits,
+      cashCredits,
+      sepayCredits + cashCredits,
+    ]),
+  ]);
+}
+
+export function balancesCsv(classes: BalancesReport['byClass']): string {
+  return toCsv([
+    ['class', 'students', 'total_credits'],
+    ...classes.map(({ className, students, totalCredits }) => [className, students, totalCredits]),
+  ]);
 }
 
 export const reportsService = new ReportsService(prisma);

@@ -5,7 +5,7 @@ import { parsedQuery } from '../../common/http/request';
 import { CsvResponse, route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
 import { z } from '../../common/zod';
-import { reportsService, salesCsv, topUpsCsv } from './reports.service';
+import { balancesCsv, reportsService, salesCsv, topUpsCsv } from './reports.service';
 
 /** BE-3 — admin reports and dashboard (FR-RPT-01…05). */
 export const reportsRouter = Router();
@@ -15,6 +15,7 @@ const reportQuery = z.object({
   ...dateRangeQuery.shape,
   format: z.enum(['json', 'csv']).optional(),
 });
+const balancesQuery = reportQuery.pick({ format: true });
 
 async function salesResponse(query: z.infer<typeof reportQuery>) {
   const report = await reportsService.sales(query);
@@ -24,6 +25,11 @@ async function salesResponse(query: z.infer<typeof reportQuery>) {
 async function topUpsResponse(query: z.infer<typeof reportQuery>) {
   const report = await reportsService.topUps(query);
   return query.format === 'csv' ? new CsvResponse(topUpsCsv(report.byDay)) : report;
+}
+
+async function balancesResponse(query: z.infer<typeof balancesQuery>) {
+  const report = await reportsService.balances();
+  return query.format === 'csv' ? new CsvResponse(balancesCsv(report.byClass)) : report;
 }
 
 route(reportsRouter, {
@@ -54,7 +60,9 @@ route(reportsRouter, {
   name: 'balances',
   tag,
   roles: PERMISSIONS.FINANCE_REPORTS,
-  handler: () => notImplemented('FR-RPT-03'),
+  query: balancesQuery,
+  csv: true,
+  handler: (req) => balancesResponse(parsedQuery(req, balancesQuery)),
 });
 
 route(reportsRouter, {

@@ -1,3 +1,4 @@
+import { WalletKind } from '@prisma/client';
 import { LedgerType, OrderStatus, Role } from '@schoolcoin/types';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -8,7 +9,11 @@ import { prisma } from '../../prisma';
 import { reportsRouter } from './reports.routes';
 
 jest.mock('../../prisma', () => ({
-  prisma: { order: { findMany: jest.fn() }, ledgerTransaction: { findMany: jest.fn() } },
+  prisma: {
+    order: { findMany: jest.fn() },
+    ledgerTransaction: { findMany: jest.fn() },
+    wallet: { findMany: jest.fn() },
+  },
 }));
 
 const server = express().use('/api/v1', reportsRouter).use(errorHandler);
@@ -203,5 +208,96 @@ describe('top-up report (FR-RPT-02)', () => {
       .set('Authorization', as(Role.ACCOUNTANT))
       .expect(400);
     expect(findPostings).not.toHaveBeenCalled();
+  });
+});
+
+describe('outstanding balance report (FR-RPT-03)', () => {
+  const findWallets = prisma.wallet.findMany as jest.Mock;
+  const path = '/api/v1/admin/reports/balances';
+
+  beforeEach(() => {
+    findWallets.mockReset();
+    findWallets.mockResolvedValue([
+      { balanceCredits: 80, student: { id: 's1', fullName: 'Mai', className: '7B' } },
+      { balanceCredits: 25, student: { id: 's2', fullName: 'Nam', className: '6A, "Anh"' } },
+      { balanceCredits: 0, student: { id: 's3', fullName: 'Anh', className: '6A, "Anh"' } },
+    ]);
+  });
+
+  it('reports the current total, class totals and ranked student wallets including zero balances', async () => {
+    const response = await request(server)
+      .get(path)
+      .set('Authorization', as(Role.ACCOUNTANT))
+      .expect(200);
+    expect(findWallets).toHaveBeenCalledWith({
+      where: { kind: WalletKind.STUDENT },
+      orderBy: [{ balanceCredits: 'desc' }, { studentId: 'asc' }],
+      select: {
+        balanceCredits: true,
+        student: { select: { id: true, fullName: true, className: true } },
+      },
+    });
+    expect(response.body).toEqual({
+      totalOutstandingCredits: 105,
+      walletCount: 3,
+      byClass: [
+        { className: '6A, "Anh"', totalCredits: 25, students: 2 },
+        { className: '7B', totalCredits: 80, students: 1 },
+      ],
+      top: [
+        { studentId: 's1', fullName: 'Mai', className: '7B', balanceCredits: 80 },
+        { studentId: 's2', fullName: 'Nam', className: '6A, "Anh"', balanceCredits: 25 },
+        { studentId: 's3', fullName: 'Anh', className: '6A, "Anh"', balanceCredits: 0 },
+      ],
+    });
+  });
+
+  it('limits the leaderboard to 10 while counting all wallets in the totals', async () => {
+    findWallets.mockResolvedValueOnce(
+      Array.from({ length: 11 }, (_, index) => ({
+        balanceCredits: 11 - index,
+        student: { id: `s${index}`, fullName: `Student ${index}`, className: '6A' },
+      })),
+    );
+    const { body } = await request(server)
+      .get(path)
+      .set('Authorization', as(Role.ADMIN))
+      .expect(200);
+    expect(body).toMatchObject({
+      totalOutstandingCredits: 66,
+      walletCount: 11,
+      byClass: [{ className: '6A', totalCredits: 66, students: 11 }],
+    });
+    expect(
+      body.top.map(({ balanceCredits }: { balanceCredits: number }) => balanceCredits),
+    ).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+  });
+
+  it('exports the current class balances with quoted CSV fields when Admin passes dates', async () => {
+    const response = await request(server)
+      .get(path)
+      .query({ from: '2026-10-01', to: '2026-10-02', format: 'csv' })
+      .set('Authorization', as(Role.ADMIN))
+      .expect(200)
+      .expect('Content-Type', /text\/csv/);
+    expect(response.text).toBe('class,students,total_credits\n"6A, ""Anh""",2,25\n7B,1,80');
+    expect(findWallets).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { kind: WalletKind.STUDENT } }),
+    );
+  });
+
+  it('rejects unauthorized reports and unsupported formats before reading wallet data', async () => {
+    await request(server).get(path).expect(401);
+    await request(server)
+      .get(path)
+      .query({ format: 'csv' })
+      .set('Authorization', as(Role.CAFE_MANAGER))
+      .expect(403);
+    await request(server)
+      .get(path)
+      .query({ format: 'pdf' })
+      .set('Authorization', as(Role.ACCOUNTANT))
+      .expect(400);
+    expect(findWallets).not.toHaveBeenCalled();
   });
 });
