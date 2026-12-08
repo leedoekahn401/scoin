@@ -804,6 +804,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/settings/public': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['settings_public'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/settings': {
     parameters: {
       query?: never;
@@ -1182,6 +1198,17 @@ export interface components {
     DeclineRequestDto: {
       reason?: string;
     };
+    UpdateSettingsDto: {
+      pinThresholdCredits: number;
+      topUpMinCredits: number;
+      topUpMaxCredits: number;
+      topUpExpiryMinutes: number;
+      bank: {
+        bankName: string;
+        accountNumber: string;
+        accountHolder: string;
+      };
+    };
     CreateStudentDto: {
       studentCode: string;
       fullName: string;
@@ -1256,7 +1283,18 @@ export interface operations {
   };
   admin_audit_search: {
     parameters: {
-      query?: never;
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description First day, YYYY-MM-DD (Vietnam time) */
+        from?: string;
+        /** @description Last day, YYYY-MM-DD (Vietnam time), inclusive */
+        to?: string;
+        actorId?: string;
+        /** @description Action prefix or comma-separated prefixes (case-insensitive) */
+        action?: string;
+        entity?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2345,6 +2383,23 @@ export interface operations {
       };
     };
   };
+  settings_public: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   admin_settings_get: {
     parameters: {
       query?: never;
@@ -2369,7 +2424,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateSettingsDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
