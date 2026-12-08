@@ -95,7 +95,7 @@ function TopUpScreen() {
       <EmptyState
         icon={<UsersRound />}
         title="Chưa có học sinh để nạp xu"
-        description="Liên kết với con bằng mã mời của nhà trường trước khi nạp xu."
+        description="Nhà trường chưa liên kết con với tài khoản của bạn. Hãy liên hệ văn phòng."
         action={<Button onClick={() => router.push('/')}>Về trang chính</Button>}
       />
     );
