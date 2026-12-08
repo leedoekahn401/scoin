@@ -14,16 +14,13 @@ import {
 } from '@schoolcoin/ui';
 import { useQuery } from '@tanstack/react-query';
 import { UsersRound } from 'lucide-react';
-import { useState } from 'react';
 
 import { ChildCard } from '@/components/child-card';
-import { LinkChildDialog } from '@/components/link-child-dialog';
 import { queryKeys } from '@/lib/query-keys';
 
 export default function ChildrenPage() {
   const api = useApi();
   const { user } = useSession();
-  const [linkOpen, setLinkOpen] = useState(false);
 
   const children = useQuery({
     queryKey: queryKeys.children,
@@ -43,11 +40,6 @@ export default function ChildrenPage() {
       <PageHeader
         title={`Chào ${givenName(user?.fullName ?? '')}`}
         description={formatWeekdayDate(new Date())}
-        actions={
-          <Button variant="ghost" onClick={() => setLinkOpen(true)}>
-            Liên kết thêm con
-          </Button>
-        }
       />
 
       <div className="flex flex-col gap-5">
@@ -103,12 +95,7 @@ export default function ChildrenPage() {
           <EmptyState
             icon={<UsersRound />}
             title="Chưa có học sinh nào được liên kết"
-            description="Dùng mã mời của nhà trường để liên kết với con và bắt đầu nạp xu."
-            action={
-              <Button variant="secondary" onClick={() => setLinkOpen(true)}>
-                Liên kết thêm con
-              </Button>
-            }
+            description="Nhà trường sẽ liên kết tài khoản của bạn với con. Hãy liên hệ văn phòng nếu chưa thấy con ở đây."
           />
         )}
 
@@ -118,8 +105,6 @@ export default function ChildrenPage() {
           </LinkButton>
         </div>
       </div>
-
-      <LinkChildDialog open={linkOpen} onClose={() => setLinkOpen(false)} />
     </>
   );
 }
