@@ -13,6 +13,10 @@ const DEFAULT_LIMIT = 300;
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
+export class CsvResponse {
+  constructor(readonly body: string) {}
+}
+
 export interface RouteSpec {
   method: Method;
   /** Express path relative to the router mount, e.g. '/pos/orders/:id/void'. */
@@ -37,7 +41,9 @@ export interface RouteSpec {
   audit?: { action: string; entity: string; omit?: string[] };
   /** Leave out of the OpenAPI document. */
   hidden?: boolean;
-  /** Return value is sent as JSON; a handler that streams (SSE) writes `res` itself. */
+  /** The endpoint can return CSV as well as JSON. */
+  csv?: true;
+  /** Return values are sent as JSON unless wrapped in CsvResponse; SSE writes `res` itself. */
   handler: (req: Request, res: Response) => unknown;
 }
 
@@ -65,6 +71,7 @@ export function route(router: Router, spec: RouteSpec, mount = `/${API_PREFIX}`)
     if (res.headersSent) return;
     if (spec.audit) await writeAudit(req, spec.audit, result);
     if (status === 204) res.status(204).end();
+    else if (result instanceof CsvResponse) res.status(status).type('text/csv').send(result.body);
     else res.status(status).json(result ?? null);
   });
 
@@ -113,6 +120,16 @@ function register(spec: RouteSpec, status: number, mount: string) {
       }),
       ...(spec.query && { query: spec.query as z.ZodObject }),
     },
-    responses: { [status]: { description: '' } },
+    responses: {
+      [status]: {
+        description: '',
+        ...(spec.csv && {
+          content: {
+            'application/json': { schema: z.unknown() },
+            'text/csv': { schema: z.string() },
+          },
+        }),
+      },
+    },
   });
 }

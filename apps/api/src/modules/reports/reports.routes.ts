@@ -1,11 +1,25 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
-import { route } from '../../common/http/route';
+import { dateRangeQuery } from '../../common/http/query';
+import { parsedQuery } from '../../common/http/request';
+import { CsvResponse, route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
+import { z } from '../../common/zod';
+import { reportsService, salesCsv } from './reports.service';
 
-/** BE-4 (sales, top-ups, dashboard) and BE-3 (reconciliation) — FR-RPT-01…05. All take ?from&to&groupBy and ?format=csv. */
+/** BE-3 — admin reports and dashboard (FR-RPT-01…05). */
 export const reportsRouter = Router();
 const tag = 'admin: reports';
+
+const salesQuery = z.object({
+  ...dateRangeQuery.shape,
+  format: z.enum(['json', 'csv']).optional(),
+});
+
+async function salesResponse(query: z.infer<typeof salesQuery>) {
+  const report = await reportsService.sales(query);
+  return query.format === 'csv' ? new CsvResponse(salesCsv(report.byDay)) : report;
+}
 
 route(reportsRouter, {
   method: 'get',
@@ -13,7 +27,9 @@ route(reportsRouter, {
   name: 'sales',
   tag,
   roles: PERMISSIONS.SALES_REPORTS,
-  handler: () => notImplemented('FR-RPT-01'),
+  query: salesQuery,
+  csv: true,
+  handler: (req) => salesResponse(parsedQuery(req, salesQuery)),
 });
 
 route(reportsRouter, {
