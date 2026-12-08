@@ -51,7 +51,9 @@ export default function StaffPage() {
   const staff = useQuery({
     queryKey: queryKeys.users({ role: roleFilter === 'all' ? undefined : roleFilter }),
     queryFn: () =>
-      api.admin.listUsers(roleFilter === 'all' ? {} : { role: roleFilter, pageSize: 100 }),
+      api.admin.listUsers(
+        roleFilter === 'all' ? { pageSize: 100 } : { role: roleFilter, pageSize: 100 },
+      ),
   });
 
   return (

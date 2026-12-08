@@ -47,7 +47,7 @@ export default function KiosksPage() {
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.kiosks });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.audit({}) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
   };
 
   const create = useMutation({

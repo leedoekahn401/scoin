@@ -103,6 +103,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
       toast.success('Đã lưu cài đặt');
       reset(data);
       void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
     },
     onError: (err) => toast.error(errorMessage(err)),
   });

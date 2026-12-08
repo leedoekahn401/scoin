@@ -41,7 +41,7 @@ export function StudentFamilyPanel({ student }: { student: StudentDetailAdmin })
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.student(student.id) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.audit({}) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
   };
 
   const unlink = useMutation({

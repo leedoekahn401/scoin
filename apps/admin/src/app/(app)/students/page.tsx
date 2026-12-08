@@ -69,7 +69,7 @@ export default function StudentsPage() {
 
   const classesQuery = useQuery({
     queryKey: queryKeys.students({ classes: true }),
-    queryFn: () => api.admin.listStudents({ pageSize: 200 }),
+    queryFn: () => api.admin.listStudents({ pageSize: 100 }),
   });
 
   const classes = Array.from(

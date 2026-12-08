@@ -1,7 +1,7 @@
 'use client';
 
 import { useApi } from '@schoolcoin/api-client/react';
-import { vnDate } from '@schoolcoin/types';
+import type { AuditLogQuery } from '@schoolcoin/types';
 import {
   Button,
   EmptyState,
@@ -20,21 +20,30 @@ import {
   errorMessage,
 } from '@schoolcoin/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { AuditChanges } from '@/components/a/audit-changes';
 import { queryKeys } from '@/lib/query-keys';
 
 const ACTION_GROUPS: Record<string, string[]> = {
   all: [],
-  card: ['card.'],
-  pin: ['pin.'],
-  menu: ['menu.'],
-  money: ['wallet.', 'topup.', 'sepay.'],
-  user: ['user.'],
-  student: ['student.', 'family.', 'parent.', 'invite.', 'controls.'],
-  order: ['order.'],
-  settings: ['settings.', 'kiosk.'],
+  card: ['card.', 'CARD_'],
+  pin: ['pin.', 'PIN_'],
+  menu: ['menu.', 'MENU_'],
+  money: ['wallet.', 'topup.', 'sepay.', 'CASH_TOPUP_', 'REFUND_', 'ADJUSTMENT_', 'SEPAY_TX_'],
+  user: ['user.', 'USER_'],
+  student: [
+    'student.',
+    'family.',
+    'parent.',
+    'invite.',
+    'controls.',
+    'STUDENT_',
+    'STUDENTS_',
+    'PARENT_',
+  ],
+  order: ['order.', 'ORDER_'],
+  settings: ['settings.', 'kiosk.', 'SETTINGS_', 'KIOSK_', 'CONSISTENCY_'],
 };
 
 const ACTION_OPTIONS = [
@@ -59,30 +68,26 @@ export default function AuditPage() {
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
 
+  const action = ACTION_GROUPS[group]?.join(',') || undefined;
+  const params: AuditLogQuery = {
+    page,
+    pageSize: PAGE_SIZE,
+    actorId: actorId || undefined,
+    action,
+    from: from || undefined,
+    to: to || undefined,
+  };
+
   const logs = useQuery({
-    queryKey: queryKeys.audit({ all: true }),
-    queryFn: () => api.admin.listAuditLogs({ pageSize: 10_000 }),
+    queryKey: queryKeys.audit(params),
+    queryFn: () => api.admin.listAuditLogs(params),
   });
 
   const users = useQuery({
-    queryKey: queryKeys.usersAll,
-    queryFn: () => api.admin.listUsers(),
+    queryKey: queryKeys.users({ pageSize: 100 }),
+    queryFn: () => api.admin.listUsers({ pageSize: 100 }),
   });
 
-  const filtered = useMemo(() => {
-    const prefixes = ACTION_GROUPS[group] ?? [];
-    return (logs.data?.items ?? []).filter((log) => {
-      if (prefixes.length > 0 && !prefixes.some((prefix) => log.action.startsWith(prefix)))
-        return false;
-      if (actorId && log.actorId !== actorId) return false;
-      const day = vnDate(log.createdAt);
-      if (from && day < from) return false;
-      if (to && day > to) return false;
-      return true;
-    });
-  }, [logs.data, group, actorId, from, to]);
-
-  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const resetPage = () => setPage(1);
 
   return (
@@ -175,7 +180,7 @@ export default function AuditPage() {
               {errorMessage(logs.error)}
             </Notice>
           </div>
-        ) : filtered.length === 0 ? (
+        ) : logs.data.items.length === 0 ? (
           <EmptyState
             title="Không có nhật ký"
             description="Thử đổi bộ lọc hoặc khoảng thời gian."
@@ -194,12 +199,12 @@ export default function AuditPage() {
                 </tr>
               </THead>
               <TBody>
-                {pageItems.map((log) => (
+                {logs.data.items.map((log) => (
                   <AuditChanges key={log.id} log={log} />
                 ))}
               </TBody>
             </Table>
-            <Pagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} />
+            <Pagination page={page} pageSize={PAGE_SIZE} total={logs.data.total} onPage={setPage} />
           </>
         )}
       </Panel>

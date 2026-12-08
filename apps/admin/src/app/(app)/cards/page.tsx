@@ -53,23 +53,28 @@ function CardsScreen() {
   const debouncedSearch = useDebouncedValue(search, 250);
 
   const students = useQuery({
-    queryKey: queryKeys.students({ printable: true }),
-    queryFn: () => api.admin.listStudents({ pageSize: 200 }),
+    queryKey: queryKeys.students({
+      printable: true,
+      search: debouncedSearch || undefined,
+      className: className || undefined,
+    }),
+    queryFn: () =>
+      api.admin.listStudents({
+        search: debouncedSearch || undefined,
+        className: className || undefined,
+        pageSize: 100,
+      }),
   });
 
-  const all = students.data?.items ?? [];
-  const classes = Array.from(new Set(all.map((s) => s.className))).sort((a, b) =>
-    a.localeCompare(b, 'vi'),
-  );
-  const keyword = debouncedSearch.trim().toLowerCase();
-  const filtered = all.filter((student) => {
-    const matchClass = !className || student.className === className;
-    const matchSearch =
-      !keyword ||
-      student.fullName.toLowerCase().includes(keyword) ||
-      student.studentCode.toLowerCase().includes(keyword);
-    return matchClass && matchSearch;
+  const classesQuery = useQuery({
+    queryKey: queryKeys.students({ classes: true }),
+    queryFn: () => api.admin.listStudents({ pageSize: 100 }),
   });
+
+  const filtered = students.data?.items ?? [];
+  const classes = Array.from(
+    new Set((classesQuery.data?.items ?? []).map((s) => s.className)),
+  ).sort((a, b) => a.localeCompare(b, 'vi'));
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const selectedKey = useMemo(() => [...selected].sort().join(','), [selected]);
 

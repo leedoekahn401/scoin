@@ -45,3 +45,34 @@ test('accountant reviews the dashboard and exports a report as CSV', async ({ pa
   expect((await download).suggestedFilename()).toMatch(/^schoolcoin-reconciliation-.+\.csv$/);
   await expect(page.getByText('Đã xuất báo cáo CSV')).toBeVisible();
 });
+
+test('admin previews printable cards, updates settings and filters audit logs', async ({
+  page,
+}) => {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill('admin@schoolcoin.vn');
+  await page.getByLabel('Mật khẩu').fill('demo1234');
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Chào Thành' })).toBeVisible();
+
+  // Printable card preview (FR-ADM-02, demo step 1).
+  await page.getByRole('link', { name: 'In thẻ học sinh' }).click();
+  await expect(page.getByRole('heading', { name: 'In thẻ học sinh' })).toBeVisible();
+  await page.getByLabel('Chọn Nguyễn Minh Anh').check();
+  await expect(page.getByRole('button', { name: 'In 1 thẻ' })).toBeEnabled();
+
+  // System settings update (FR-ADM-05).
+  await page.getByRole('link', { name: 'Cài đặt', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Cài đặt', exact: true })).toBeVisible();
+  const pinThreshold = page.getByLabel('Ngưỡng yêu cầu mã PIN');
+  await pinThreshold.fill('60');
+  await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
+  await expect(page.getByText('Đã lưu cài đặt')).toBeVisible();
+
+  // Audit log grouped filter shows the settings update (FR-AUD-02, demo step 8).
+  await page.getByRole('link', { name: 'Nhật ký thao tác' }).click();
+  await expect(page.getByRole('heading', { name: 'Nhật ký thao tác' })).toBeVisible();
+  await page.getByLabel('Nhóm thao tác').selectOption('settings');
+  await expect(page.getByRole('cell', { name: 'Cập nhật cài đặt' }).first()).toBeVisible();
+});

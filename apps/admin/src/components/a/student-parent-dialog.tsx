@@ -67,7 +67,7 @@ export function StudentParentDialog({
     void queryClient.invalidateQueries({ queryKey: queryKeys.student(studentId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
     void queryClient.invalidateQueries({ queryKey: queryKeys.usersAll });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.audit({}) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.auditAll });
   };
 
   const parentsQuery = useQuery({
