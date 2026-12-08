@@ -1,11 +1,13 @@
 'use client';
 
 import { useApi, useSession } from '@schoolcoin/api-client/react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Capability, MAX_PARENTS_PER_STUDENT, can } from '@schoolcoin/types';
-import type { CreateInviteResult, StudentDetailAdmin } from '@schoolcoin/types';
 import {
-  Badge,
+  Capability,
+  MAX_PARENTS_PER_STUDENT,
+  can,
+  type StudentDetailAdmin,
+} from '@schoolcoin/types';
+import {
   Button,
   ConfirmDialog,
   EmptyState,
@@ -21,10 +23,11 @@ import {
   formatDateTime,
   toast,
 } from '@schoolcoin/ui';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { queryKeys } from '@/lib/query-keys';
-import { InviteDialog } from './invite-dialog';
+import { StudentParentDialog } from './student-parent-dialog';
 
 export function StudentFamilyPanel({ student }: { student: StudentDetailAdmin }) {
   const api = useApi();
@@ -32,11 +35,14 @@ export function StudentFamilyPanel({ student }: { student: StudentDetailAdmin })
   const { user } = useSession();
   const editable = can(user?.role, Capability.MANAGE_STUDENTS);
   const [unlinkId, setUnlinkId] = useState<string | null>(null);
-  const [invite, setInvite] = useState<CreateInviteResult | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const full = student.parents.length >= MAX_PARENTS_PER_STUDENT;
 
-  const refresh = () =>
+  const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.student(student.id) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.audit({}) });
+  };
 
   const unlink = useMutation({
     mutationFn: (parentId: string) => api.admin.unlinkParent(student.id, parentId),
@@ -51,15 +57,6 @@ export function StudentFamilyPanel({ student }: { student: StudentDetailAdmin })
     },
   });
 
-  const createInvite = useMutation({
-    mutationFn: () => api.admin.createInvite(student.id),
-    onSuccess: (result) => {
-      setInvite(result);
-      refresh();
-    },
-    onError: (err) => toast.error(errorMessage(err)),
-  });
-
   return (
     <Panel className="lg:col-span-3">
       <PanelHeader
@@ -71,22 +68,19 @@ export function StudentFamilyPanel({ student }: { student: StudentDetailAdmin })
               <span className="text-xs text-ink-muted">Học sinh đã đủ 2 phụ huynh</span>
             )}
             {editable && (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={full}
-                loading={createInvite.isPending}
-                onClick={() => createInvite.mutate()}
-              >
-                Tạo mã mời
+              <Button variant="primary" size="sm" disabled={full} onClick={() => setAddOpen(true)}>
+                Thêm phụ huynh
               </Button>
             )}
           </div>
         }
       />
-      <div className="flex flex-col gap-5 px-5 py-5">
+      <div className="px-5 py-5">
         {student.parents.length === 0 ? (
-          <EmptyState title="Chưa có phụ huynh liên kết" description="Tạo mã mời để liên kết." />
+          <EmptyState
+            title="Chưa có phụ huynh liên kết"
+            description="Thêm tài khoản phụ huynh để gửi liên kết thiết lập mật khẩu."
+          />
         ) : (
           <Table>
             <THead>
@@ -123,27 +117,6 @@ export function StudentFamilyPanel({ student }: { student: StudentDetailAdmin })
             </TBody>
           </Table>
         )}
-
-        <div className="flex flex-col gap-2">
-          <h3 className="text-[0.8125rem] font-medium text-ink-fg">Mã mời đã tạo</h3>
-          {student.invites.length === 0 ? (
-            <p className="text-[0.8125rem] text-ink-muted">Chưa có mã mời nào.</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-border rounded-[var(--ui-radius)] border border-border px-3">
-              {student.invites.map((item) => (
-                <li key={item.code} className="flex flex-wrap items-center gap-3 py-2.5">
-                  <span className="font-mono text-sm text-ink-fg">{item.code}</span>
-                  <Badge tone={item.usedAt ? 'neutral' : 'success'}>
-                    {item.usedAt ? 'Đã dùng' : 'Chưa dùng'}
-                  </Badge>
-                  <span className="text-xs text-ink-muted">
-                    Hết hạn {formatDateTime(item.expiresAt)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
       </div>
 
       <ConfirmDialog
@@ -156,7 +129,15 @@ export function StudentFamilyPanel({ student }: { student: StudentDetailAdmin })
         destructive
         loading={unlink.isPending}
       />
-      {invite && <InviteDialog result={invite} onClose={() => setInvite(null)} />}
+
+      {addOpen && (
+        <StudentParentDialog
+          studentId={student.id}
+          studentName={student.fullName}
+          linkedParentIds={student.parents.map((parent) => parent.id)}
+          onClose={() => setAddOpen(false)}
+        />
+      )}
     </Panel>
   );
 }

@@ -285,6 +285,57 @@ ok(
 expectCode(() => engine.listAuditLogs(acct, {}), 'FORBIDDEN', 'accountant cannot read audit log');
 expectCode(() => engine.getMenu(acct), 'FORBIDDEN', 'accountant cannot use POS');
 
+console.log('9. Preset parent accounts & linking (FR-FAM-01, FR-FAM-03, FR-FAM-05)');
+const unlinkedStudent = engine.db.students.find(
+  (s) => !engine.db.parentStudents.some((l) => l.studentId === s.id),
+)!;
+const newParent = engine.createParent(admin, {
+  fullName: 'Phạm Thu Hà',
+  email: 'ha.pham.test@gmail.com',
+  phone: '0909123456',
+  studentIds: [unlinkedStudent.id],
+});
+ok(
+  newParent.role === 'PARENT' && engine.getStudent(admin, unlinkedStudent.id).parents.length === 1,
+  'preset parent created and linked to student',
+);
+expectCode(
+  () =>
+    engine.createParent(admin, {
+      fullName: 'Trùng Email',
+      email: 'ha.pham.test@gmail.com',
+      studentIds: [unlinkedStudent.id],
+    }),
+  'EMAIL_TAKEN',
+  'duplicate parent email rejected',
+);
+const existingParents = engine.listUsers(admin, { role: 'PARENT' }).items;
+const secondParent = existingParents.find((u) => u.id !== newParent.id)!;
+const linked = engine.linkParent(admin, unlinkedStudent.id, { parentId: secondParent.id });
+ok(
+  linked.id === secondParent.id &&
+    engine.getStudent(admin, unlinkedStudent.id).parents.length === 2,
+  'second existing parent linked (2/2)',
+);
+expectCode(
+  () => engine.linkParent(admin, unlinkedStudent.id, { parentId: secondParent.id }),
+  'ALREADY_LINKED',
+  'duplicate parent link rejected',
+);
+const thirdParent = existingParents.find((u) => u.id !== newParent.id && u.id !== secondParent.id)!;
+expectCode(
+  () => engine.linkParent(admin, unlinkedStudent.id, { parentId: thirdParent.id }),
+  'PARENT_LIMIT_REACHED',
+  '3rd parent rejected (BR-01 max 2 parents)',
+);
+engine.unlinkParent(admin, unlinkedStudent.id, secondParent.id);
+ok(engine.getStudent(admin, unlinkedStudent.id).parents.length === 1, 'parent unlinked cleanly');
+ok(
+  engine.listAuditLogs(admin, {}).items.some((a) => a.action === 'parent.create') &&
+    engine.listAuditLogs(admin, {}).items.some((a) => a.action === 'family.link'),
+  'audit log records parent.create and family.link',
+);
+
 console.log('Refunds and deactivation (BR-14)');
 expectCode(
   () => engine.updateStudent(admin, minhAnh.id, { active: false }),

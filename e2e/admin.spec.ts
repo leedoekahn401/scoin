@@ -18,3 +18,30 @@ test('admin signs in and opens a student record', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Nguyễn Minh Anh' })).toBeVisible();
   await expect(page.getByText('HS2026001 · Lớp 6A1')).toBeVisible();
 });
+
+test('accountant reviews the dashboard and exports a report as CSV', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill('ketoan@schoolcoin.vn');
+  await page.getByLabel('Mật khẩu').fill('demo1234');
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+
+  await expect(page.getByRole('heading', { name: /^Chào / })).toBeVisible();
+  await expect(page.getByText('Nạp tiền 7 ngày')).toBeVisible();
+
+  // The sidebar lists only what the accountant may use (FR-AUTH-04).
+  await expect(page.getByRole('link', { name: /Giao dịch chưa khớp/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Hoàn tiền & điều chỉnh/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Thực đơn & giá' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Nhật ký thao tác' })).toHaveCount(0);
+
+  // Sales report, then the reconciliation report exported as CSV (FR-RPT-01, FR-RPT-04).
+  await page.getByRole('link', { name: 'Báo cáo', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Báo cáo', exact: true })).toBeVisible();
+  await expect(page.getByText('Doanh thu theo ngày')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Đối soát' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Xuất CSV' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^schoolcoin-reconciliation-.+\.csv$/);
+  await expect(page.getByText('Đã xuất báo cáo CSV')).toBeVisible();
+});

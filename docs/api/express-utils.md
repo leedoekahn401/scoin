@@ -25,7 +25,8 @@ lives in [`apps/api/src/modules/examples`](../../apps/api/src/modules/examples) 
 3. **MUST** validate input with zod through `body` / `query`. Import `z` from `common/zod`, never from
    `'zod'`, so `.openapi()` exists.
 4. **MUST** keep handlers to one line: read the request with the helpers below, call a service, return
-   its result. `route()` sends it as JSON with the right status. No business logic in routes.
+   its result. `route()` sends JSON by default. For CSV, return `new CsvResponse(text)`
+   and set `csv: true` in the route spec to document the format in OpenAPI. No business logic in routes.
 5. **MUST NOT** call `res.json()` / `res.status()` in a handler. Return the value; set `status` in the
    spec (`201` is the POST default, use `status: 200` for actions, `204` for deletes). The one
    exception is a streaming handler that uses `openSse`.
