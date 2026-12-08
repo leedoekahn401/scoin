@@ -173,6 +173,8 @@ export function createMockApi(options: { kioskKey?: string } = {}): SchoolCoinAp
       lockCard: (id) => call((e, c) => e.adminLockCard(c, id)),
       printCards: (ids) => call((e, c) => e.printCards(c, ids)),
       setPin: (id, pin) => call((e, c) => e.setPin(c, id, pin)),
+      createParent: (dto) => call((e, c) => e.createParent(c, dto)),
+      linkParent: (sid, dto) => call((e, c) => e.linkParent(c, sid, dto)),
       createInvite: (id) => call((e, c) => e.createInvite(c, id)),
       unlinkParent: (sid, pid) => call((e, c) => e.unlinkParent(c, sid, pid)),
       listUsers: (q) => call((e, c) => e.listUsers(c, q)),

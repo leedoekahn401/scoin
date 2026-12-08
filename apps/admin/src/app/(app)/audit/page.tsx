@@ -32,7 +32,7 @@ const ACTION_GROUPS: Record<string, string[]> = {
   menu: ['menu.'],
   money: ['wallet.', 'topup.', 'sepay.'],
   user: ['user.'],
-  student: ['student.', 'family.', 'invite.', 'controls.'],
+  student: ['student.', 'family.', 'parent.', 'invite.', 'controls.'],
   order: ['order.'],
   settings: ['settings.', 'kiosk.'],
 };
