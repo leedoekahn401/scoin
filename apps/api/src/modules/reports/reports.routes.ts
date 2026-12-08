@@ -5,20 +5,25 @@ import { parsedQuery } from '../../common/http/request';
 import { CsvResponse, route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
 import { z } from '../../common/zod';
-import { reportsService, salesCsv } from './reports.service';
+import { reportsService, salesCsv, topUpsCsv } from './reports.service';
 
 /** BE-3 — admin reports and dashboard (FR-RPT-01…05). */
 export const reportsRouter = Router();
 const tag = 'admin: reports';
 
-const salesQuery = z.object({
+const reportQuery = z.object({
   ...dateRangeQuery.shape,
   format: z.enum(['json', 'csv']).optional(),
 });
 
-async function salesResponse(query: z.infer<typeof salesQuery>) {
+async function salesResponse(query: z.infer<typeof reportQuery>) {
   const report = await reportsService.sales(query);
   return query.format === 'csv' ? new CsvResponse(salesCsv(report.byDay)) : report;
+}
+
+async function topUpsResponse(query: z.infer<typeof reportQuery>) {
+  const report = await reportsService.topUps(query);
+  return query.format === 'csv' ? new CsvResponse(topUpsCsv(report.byDay)) : report;
 }
 
 route(reportsRouter, {
@@ -27,9 +32,9 @@ route(reportsRouter, {
   name: 'sales',
   tag,
   roles: PERMISSIONS.SALES_REPORTS,
-  query: salesQuery,
+  query: reportQuery,
   csv: true,
-  handler: (req) => salesResponse(parsedQuery(req, salesQuery)),
+  handler: (req) => salesResponse(parsedQuery(req, reportQuery)),
 });
 
 route(reportsRouter, {
@@ -38,7 +43,9 @@ route(reportsRouter, {
   name: 'topups',
   tag,
   roles: PERMISSIONS.FINANCE_REPORTS,
-  handler: () => notImplemented('FR-RPT-02'),
+  query: reportQuery,
+  csv: true,
+  handler: (req) => topUpsResponse(parsedQuery(req, reportQuery)),
 });
 
 route(reportsRouter, {

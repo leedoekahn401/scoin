@@ -1,22 +1,38 @@
 import type { PrismaClient } from '@prisma/client';
-import { addDays, OrderStatus, type SalesReport } from '@schoolcoin/types';
+import {
+  addDays,
+  LedgerType,
+  OrderStatus,
+  type ReportRangeQuery,
+  type SalesReport,
+  type TopUpReport,
+} from '@schoolcoin/types';
 import { dateRange, type DateRangeParams } from '../../common/http/query';
 import { creditsToVnd } from '../../common/utils/money';
 import { vnToday } from '../../common/utils/vn-day';
 import { prisma } from '../../prisma';
 
-function salesDay(date?: Date): string {
+function reportDay(date?: Date): string {
   return vnToday(date).toISOString().slice(0, 10);
+}
+
+function reportRange(query: DateRangeParams): ReportRangeQuery {
+  const to = query.to ?? reportDay();
+  return { from: query.from ?? addDays(to, -29), to };
+}
+
+function* reportDays({ from, to }: ReportRangeQuery): Generator<string> {
+  for (let date = from; date < to; date = addDays(date, 1)) yield date;
+  yield to;
 }
 
 export class ReportsService {
   constructor(private readonly prisma: PrismaClient) {}
 
   async sales(query: DateRangeParams): Promise<SalesReport> {
-    const to = query.to ?? salesDay();
-    const from = query.from ?? addDays(to, -29);
+    const range = reportRange(query);
     const orders = await this.prisma.order.findMany({
-      where: { createdAt: dateRange({ from, to }) },
+      where: { createdAt: dateRange(range) },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         createdAt: true,
@@ -44,7 +60,7 @@ export class ReportsService {
 
       totalCredits += order.totalCredits;
       orderCount += 1;
-      const date = salesDay(order.createdAt);
+      const date = reportDay(order.createdAt);
       const day = byDay.get(date) ?? { date, totalCredits: 0, orderCount: 0 };
       day.totalCredits += order.totalCredits;
       day.orderCount += 1;
@@ -69,21 +85,53 @@ export class ReportsService {
       }
     }
 
-    const days: SalesReport['byDay'] = [];
-    for (let date = from; ; date = addDays(date, 1)) {
-      days.push(byDay.get(date) ?? { date, totalCredits: 0, orderCount: 0 });
-      if (date === to) break;
-    }
-
     return {
-      from,
-      to,
+      ...range,
       totalCredits,
       orderCount,
       voidedCount: orders.length - orderCount,
-      byDay: days,
+      byDay: Array.from(
+        reportDays(range),
+        (date) => byDay.get(date) ?? { date, totalCredits: 0, orderCount: 0 },
+      ),
       byItem: [...byItem.values()].sort((a, b) => b.totalCredits - a.totalCredits),
       byCategory: [...byCategory.values()].sort((a, b) => b.totalCredits - a.totalCredits),
+    };
+  }
+
+  async topUps(query: DateRangeParams): Promise<TopUpReport> {
+    const range = reportRange(query);
+    // Each ledger transaction carries the posted amount once, independently of its two wallet entries.
+    const postings = await this.prisma.ledgerTransaction.findMany({
+      where: {
+        type: { in: [LedgerType.TOPUP_SEPAY, LedgerType.TOPUP_CASH] },
+        createdAt: dateRange(range),
+      },
+      select: { type: true, amountCredits: true, createdAt: true },
+    });
+
+    const sepay = { method: 'SEPAY' as const, totalCredits: 0, count: 0 };
+    const cash = { method: 'CASH' as const, totalCredits: 0, count: 0 };
+    const byDay = new Map<string, TopUpReport['byDay'][number]>();
+    for (const posting of postings) {
+      const date = reportDay(posting.createdAt);
+      const day = byDay.get(date) ?? { date, sepayCredits: 0, cashCredits: 0 };
+      const isSepay = posting.type === LedgerType.TOPUP_SEPAY;
+      const method = isSepay ? sepay : cash;
+      method.totalCredits += posting.amountCredits;
+      method.count += 1;
+      day[isSepay ? 'sepayCredits' : 'cashCredits'] += posting.amountCredits;
+      byDay.set(date, day);
+    }
+
+    return {
+      ...range,
+      totalCredits: sepay.totalCredits + cash.totalCredits,
+      byMethod: [sepay, cash],
+      byDay: Array.from(
+        reportDays(range),
+        (date) => byDay.get(date) ?? { date, sepayCredits: 0, cashCredits: 0 },
+      ),
     };
   }
 }
@@ -93,6 +141,15 @@ export function salesCsv(days: SalesReport['byDay']): string {
     'date,orders,total_credits,total_vnd',
     ...days.map(({ date, orderCount, totalCredits }) =>
       [date, orderCount, totalCredits, creditsToVnd(totalCredits)].join(','),
+    ),
+  ].join('\n');
+}
+
+export function topUpsCsv(days: TopUpReport['byDay']): string {
+  return [
+    'date,sepay_credits,cash_credits,total_credits',
+    ...days.map(({ date, sepayCredits, cashCredits }) =>
+      [date, sepayCredits, cashCredits, sepayCredits + cashCredits].join(','),
     ),
   ].join('\n');
 }
