@@ -10,7 +10,7 @@ export type ScannedStudent = PosLookupResult & { cardCode: string };
 
 /**
  * Card-code → student lookup shared by every way a code reaches the POS
- * (USB scanner, manual entry, demo list). Ignores a second code while
+ * (USB scanner, webcam, manual entry, demo list). Ignores a second code while
  * one is in flight so a double scan cannot race (FR-POS-03, FR-POS-04).
  */
 export function useStudentLookup(onFound: (student: ScannedStudent) => void) {

@@ -367,6 +367,9 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.90.2
         version: 5.108.1(@types/react@19.3.0)(react@19.1.1)
+      '@zxing/browser':
+        specifier: ^0.1.5
+        version: 0.1.5(@zxing/library@0.21.3)
       lucide-react:
         specifier: ^0.545.0
         version: 0.545.0(react@19.1.1)

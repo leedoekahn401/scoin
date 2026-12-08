@@ -14,7 +14,7 @@ import {
   formatCredits,
 } from '@schoolcoin/ui';
 import { useQuery } from '@tanstack/react-query';
-import { ScanLine, X } from 'lucide-react';
+import { Camera, ScanLine, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { queryKeys } from '@/lib/query-keys';
@@ -25,14 +25,15 @@ interface StudentCardProps {
   student: ScannedStudent | null;
   onClear: () => void;
   onLookup: (code: string) => Promise<boolean>;
+  onOpenWebcam: () => void;
   pending: boolean;
   error: string | null;
   onClearError: () => void;
 }
 
 /**
- * The student panel (FR-POS-04): before a scan it offers manual entry and
- * (in demo builds) the seeded cards; after a scan it shows who is
+ * The student panel (FR-POS-04): before a scan it offers manual entry, the
+ * webcam and (in demo builds) the seeded cards; after a scan it shows who is
  * paying so the cashier can match the face to the card. The USB scanner is
  * handled by the page, so it works on every state of this panel.
  */
@@ -40,6 +41,7 @@ export function StudentCard({
   student,
   onClear,
   onLookup,
+  onOpenWebcam,
   pending,
   error,
   onClearError,
@@ -95,13 +97,20 @@ export function StudentCard({
   }
 
   return (
-    <ScanPrompt onLookup={onLookup} pending={pending} error={error} onClearError={onClearError} />
+    <ScanPrompt
+      onLookup={onLookup}
+      onOpenWebcam={onOpenWebcam}
+      pending={pending}
+      error={error}
+      onClearError={onClearError}
+    />
   );
 }
 
 /** Shown until a card is read; unmounts (and forgets the typed code) once it is. */
 function ScanPrompt({
   onLookup,
+  onOpenWebcam,
   pending,
   error,
   onClearError,
@@ -118,10 +127,21 @@ function ScanPrompt({
   return (
     <div className="border-b border-border p-4">
       <div className="flex flex-col gap-3 rounded-[var(--ui-radius)] border border-dashed border-border-strong bg-paper-bg p-4">
-        <p className="flex items-center gap-2 text-sm font-medium text-ink-fg">
-          <ScanLine className="size-5 text-ink-muted" />
-          {pending ? 'Đang tìm học sinh…' : 'Quét thẻ học sinh'}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-sm font-medium text-ink-fg">
+            <ScanLine className="size-5 text-ink-muted" />
+            {pending ? 'Đang tìm học sinh…' : 'Quét thẻ học sinh'}
+          </p>
+          <Button
+            variant="secondary"
+            size="lg"
+            leadingIcon={<Camera />}
+            onClick={onOpenWebcam}
+            disabled={pending}
+          >
+            Dùng camera
+          </Button>
+        </div>
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {

@@ -26,6 +26,7 @@ import { PinDialog } from '@/components/pin-dialog';
 import { StudentCard } from '@/components/student-card';
 import { useCart } from '@/components/use-cart';
 import { useStudentLookup, type ScannedStudent } from '@/components/use-student-lookup';
+import { WebcamScanDialog } from '@/components/webcam-scan-dialog';
 import { queryKeys } from '@/lib/query-keys';
 
 type DeclineState = { message: string } | null;
@@ -44,6 +45,7 @@ export default function SellPage() {
   const [networkError, setNetworkError] = useState(false);
   const [success, setSuccess] = useState<CreateOrderResult | null>(null);
   const [charging, setCharging] = useState(false);
+  const [webcamOpen, setWebcamOpen] = useState(false);
 
   const menuQuery = useQuery({
     queryKey: queryKeys.menu,
@@ -167,7 +169,7 @@ export default function SellPage() {
   const canCharge =
     Boolean(student) && cart.lines.length > 0 && !charging && !networkError && !success;
 
-  const anyModalOpen = pinOpen || Boolean(decline);
+  const anyModalOpen = pinOpen || Boolean(decline) || webcamOpen;
 
   // FR-POS-09: the USB scanner works on every state of the sell screen. A scan
   // on the "paid" screen starts the next order at once; a scan while a student
@@ -239,6 +241,7 @@ export default function SellPage() {
               student={student}
               onClear={clearStudent}
               onLookup={studentLookup.lookup}
+              onOpenWebcam={() => setWebcamOpen(true)}
               pending={studentLookup.pending}
               error={studentLookup.error}
               onClearError={studentLookup.clearError}
@@ -284,6 +287,15 @@ export default function SellPage() {
         error={pinError}
         resetKey={pinResetKey}
         disabled={charging}
+      />
+
+      <WebcamScanDialog
+        open={webcamOpen}
+        onClose={() => setWebcamOpen(false)}
+        onCode={(code) => {
+          setWebcamOpen(false);
+          void studentLookup.lookup(code);
+        }}
       />
 
       <Modal
