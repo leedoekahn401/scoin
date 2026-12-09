@@ -6,6 +6,7 @@ import { hashSecret } from '../src/common/utils/hash';
 import { kioskService } from '../src/modules/kiosk/kiosk.service';
 import { mailService } from '../src/modules/notifications/mail.service';
 import { posService } from '../src/modules/pos/pos.service';
+import { postLedgerTransaction, schoolWalletId } from '../src/modules/wallet/ledger.service';
 import { walletService } from '../src/modules/wallet/wallet.service';
 import { prisma } from '../src/prisma';
 
@@ -481,6 +482,153 @@ describe('Parent linked children (FR-FAM-04)', () => {
         walletSpy.mockRestore();
         mailSpy.mockRestore();
       }
+    });
+  });
+
+  describe('Child transaction history (UC-03)', () => {
+    const history = (studentId: string) => request(app).get(`${path}/${studentId}/transactions`);
+    const bearer = (token: string) => `Bearer ${token}`;
+
+    it('requires a linked parent and validates transaction filters', async () => {
+      await history(childId).expect(401);
+      await history(childId).set('Authorization', bearer(adminToken)).expect(403);
+      await history(childId).set('Authorization', bearer(unlinkedToken)).expect(403);
+      await history(secondChildId).set('Authorization', bearer(coParentToken)).expect(403);
+      await history('invalid-id').set('Authorization', bearer(parentToken)).expect(400);
+      for (const query of [
+        { from: '2026-03-02', to: '2026-03-01' },
+        { from: '2026-02-30' },
+        { type: 'UNKNOWN' },
+        { page: 0 },
+        { pageSize: 101 },
+      ]) {
+        await history(childId).set('Authorization', bearer(parentToken)).query(query).expect(400);
+      }
+    });
+
+    it('paginates the student ledger by Vietnam date and includes the saved order lines', async () => {
+      const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
+      const child = await prisma.student.create({
+        data: {
+          studentCode: `P${randomUUID()}`,
+          fullName: 'Transaction history',
+          className: '7A',
+          wallet: { create: {} },
+          parents: { create: [{ parentId }, { parentId: coParentId }] },
+        },
+        include: { wallet: true },
+      });
+      const walletId = child.wallet!.id;
+      const card = await prisma.card.create({
+        data: { studentId: child.id, code: randomUUID(), issuedById: cashier.id },
+      });
+      const category = await prisma.menuCategory.create({ data: { name: 'History test' } });
+      const item = await prisma.menuItem.create({
+        data: { categoryId: category.id, name: 'Current name', priceCredits: 50 },
+      });
+      const order = await prisma.order.create({
+        data: {
+          studentId: child.id,
+          cardId: card.id,
+          cashierId: cashier.id,
+          idempotencyKey: randomUUID(),
+          totalCredits: 14,
+          pinVerified: false,
+          items: {
+            create: {
+              menuItemId: item.id,
+              nameSnapshot: 'Original name',
+              unitPriceCredits: 7,
+              quantity: 2,
+            },
+          },
+        },
+      });
+      const from = '2026-03-02';
+      const purchaseAt = '2026-03-01T17:00:00.000Z';
+      const reversalAt = '2026-03-02T16:59:59.999Z';
+      await prisma.$transaction(async (tx) => {
+        const office = await schoolWalletId(tx, 'CASH_OFFICE');
+        const cafeteria = await schoolWalletId(tx, 'CAFETERIA');
+        const topUp = (at: string) =>
+          postLedgerTransaction(tx, {
+            type: 'TOPUP_CASH',
+            fromWalletId: office,
+            toWalletId: walletId,
+            amountCredits: 25,
+            refType: 'TOP_UP',
+            refId: randomUUID(),
+            at: new Date(at),
+          });
+        await topUp('2026-03-01T16:59:59.999Z');
+        await postLedgerTransaction(tx, {
+          type: 'PURCHASE',
+          fromWalletId: walletId,
+          toWalletId: cafeteria,
+          amountCredits: 14,
+          refType: 'ORDER',
+          refId: order.id,
+          actorId: cashier.id,
+          at: new Date(purchaseAt),
+        });
+        await postLedgerTransaction(tx, {
+          type: 'VOID_REVERSAL',
+          fromWalletId: cafeteria,
+          toWalletId: walletId,
+          amountCredits: 14,
+          refType: 'ORDER',
+          refId: order.id,
+          at: new Date(reversalAt),
+        });
+        await topUp('2026-03-02T17:00:00.000Z');
+      });
+
+      const first = await history(child.id)
+        .set('Authorization', bearer(parentToken))
+        .query({ from, to: from, pageSize: 1 })
+        .expect(200);
+      expect(first.body).toMatchObject({
+        total: 2,
+        page: 1,
+        pageSize: 1,
+        items: [
+          { type: 'VOID_REVERSAL', amountCredits: 14, balanceAfter: 25, createdAt: reversalAt },
+        ],
+      });
+      const second = await history(child.id)
+        .set('Authorization', bearer(coParentToken))
+        .query({ from, to: from, page: 2, pageSize: 1 })
+        .expect(200);
+      expect(second.body).toMatchObject({
+        total: 2,
+        page: 2,
+        pageSize: 1,
+        items: [
+          {
+            id: expect.any(String),
+            walletId,
+            type: 'PURCHASE',
+            amountCredits: -14,
+            balanceAfter: 11,
+            createdAt: purchaseAt,
+            refId: order.id,
+            actorName: cashier.fullName,
+            items: [
+              {
+                menuItemId: item.id,
+                nameSnapshot: 'Original name',
+                unitPriceCredits: 7,
+                quantity: 2,
+              },
+            ],
+          },
+        ],
+      });
+      const filtered = await history(child.id)
+        .set('Authorization', bearer(parentToken))
+        .query({ from, to: from, type: 'PURCHASE' })
+        .expect(200);
+      expect(filtered.body).toEqual({ items: second.body.items, total: 1, page: 1, pageSize: 20 });
     });
   });
 });

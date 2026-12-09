@@ -1,4 +1,4 @@
-import { CardStatus, RequestStatus, type Prisma, type PrismaClient } from '@prisma/client';
+import { CardStatus, Prisma, RequestStatus, type PrismaClient } from '@prisma/client';
 import type {
   ChildDetail,
   ChildSummary,
@@ -19,11 +19,15 @@ import {
   isUniqueViolation,
   ruleViolation,
 } from '../../common/errors/http-errors';
-import { paginate, type PageParams } from '../../common/http/query';
+import { dateRange, paginate, type PageParams } from '../../common/http/query';
 import { hashSecret } from '../../common/utils/hash';
 import { prisma } from '../../prisma';
 import { walletService, type WalletService } from '../wallet/wallet.service';
-import { createStudentSchema, type ListStudentsQuery } from './dto/students.dto';
+import {
+  createStudentSchema,
+  type ChildTransactionsQuery,
+  type ListStudentsQuery,
+} from './dto/students.dto';
 
 const childSummarySelect = {
   id: true,
@@ -131,6 +135,34 @@ export class StudentsService {
       card: card ? { ...card, issuedAt: card.issuedAt.toISOString() } : null,
       coParents: student.parents.map(({ parent }) => parent),
     };
+  }
+
+  /** UC-03: read the linked child's side of each ledger movement. */
+  async childTransactions(
+    parentId: string,
+    studentId: string,
+    query: ChildTransactionsQuery,
+  ): Promise<Paginated<Transaction>> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const link = await tx.parentStudent.findUnique({
+          where: { parentId_studentId: { parentId, studentId } },
+          select: { student: { select: { wallet: { select: { id: true } } } } },
+        });
+        if (!link) throw forbidden('Not your child');
+        const wallet = ensureFound(link.student.wallet, 'Wallet');
+        return this.walletTransactions(
+          {
+            walletId: wallet.id,
+            createdAt: dateRange(query),
+            ...(query.type && { transaction: { type: query.type } }),
+          },
+          query,
+          tx,
+        );
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 
   /** FR-ADM-01: paginated list of students for the admin portal. */
@@ -248,17 +280,24 @@ export class StudentsService {
       'Student',
     );
     const wallet = ensureFound(student.wallet, 'Wallet');
+    return this.walletTransactions({ walletId: wallet.id }, query);
+  }
 
+  private async walletTransactions(
+    where: Prisma.LedgerEntryWhereInput,
+    query: PageParams,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<Paginated<Transaction>> {
     const page = await paginate(
       query,
       (args) =>
-        this.prisma.ledgerEntry.findMany({
-          where: { walletId: wallet.id },
+        db.ledgerEntry.findMany({
+          where,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           include: { transaction: { include: { actor: { select: { fullName: true } } } } },
           ...args,
         }),
-      () => this.prisma.ledgerEntry.count({ where: { walletId: wallet.id } }),
+      () => db.ledgerEntry.count({ where }),
     );
 
     const orderIds = page.items
@@ -267,7 +306,7 @@ export class StudentsService {
 
     const orderItems =
       orderIds.length > 0
-        ? await this.prisma.orderItem.findMany({
+        ? await db.orderItem.findMany({
             where: { orderId: { in: orderIds } },
             orderBy: { createdAt: 'asc' },
           })

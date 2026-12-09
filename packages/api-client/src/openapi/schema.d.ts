@@ -2507,7 +2507,16 @@ export interface operations {
   };
   students_transactions: {
     parameters: {
-      query?: never;
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description First day, YYYY-MM-DD (Vietnam time) */
+        from?: string;
+        /** @description Last day, YYYY-MM-DD (Vietnam time), inclusive */
+        to?: string;
+        type?:
+          'TOPUP_SEPAY' | 'TOPUP_CASH' | 'PURCHASE' | 'VOID_REVERSAL' | 'REFUND' | 'ADJUSTMENT';
+      };
       header?: never;
       path: {
         studentId: string;
