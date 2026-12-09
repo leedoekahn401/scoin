@@ -99,7 +99,7 @@ async function lockAuthAccount(tx: Prisma.TransactionClient, id: string) {
   return user;
 }
 
-/** BE-1 — login, refresh, logout, register-parent, reset. */
+/** BE-1 — login, refresh, logout, reset. */
 export class AuthService {
   constructor(private readonly prisma: PrismaClient) {}
 

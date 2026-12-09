@@ -100,22 +100,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/auth/register-parent': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['auth_registerParent'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/v1/auth/forgot-password': {
     parameters: {
       query?: never;
@@ -1397,23 +1381,6 @@ export interface operations {
     };
     responses: {
       204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  auth_registerParent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      201: {
         headers: {
           [name: string]: unknown;
         };

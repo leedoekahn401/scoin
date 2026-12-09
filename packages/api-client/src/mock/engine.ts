@@ -80,7 +80,6 @@ import {
   type PrintableCard,
   type ReconciliationReport,
   type Refund,
-  type RegisterParentDto,
   type ReportRangeQuery,
   type RequestsQuery,
   type SalesReport,
@@ -686,39 +685,6 @@ export class MockEngine {
       fail(ErrorCode.PARENT_LIMIT_REACHED, 'Two parents already linked');
     }
     return invite;
-  }
-
-  registerParent(dto: RegisterParentDto): LoginResult {
-    const email = requireText(dto.email, 'email', 200).toLowerCase();
-    if (this.db.users.some((u) => u.email?.toLowerCase() === email))
-      fail(ErrorCode.EMAIL_TAKEN, 'Email taken');
-    if (dto.password.length < 8)
-      fail(ErrorCode.VALIDATION_FAILED, 'Password too short', { field: 'password' });
-    const invite = this.redeemInvite(dto.inviteCode);
-    const user: UserRecord = {
-      id: this.id('usr'),
-      role: Role.PARENT,
-      email,
-      username: null,
-      phone: dto.phone.trim() || null,
-      fullName: requireText(dto.fullName, 'fullName', 100),
-      status: UserStatus.ACTIVE,
-      createdAt: iso(),
-      password: dto.password,
-      failedLogins: 0,
-      lockedUntil: null,
-      emailPrefs: { TOPUP_PAID: true, LOW_BALANCE: true, NEW_REQUEST: true, CARD_LOCKED: true },
-    };
-    this.db.users.push(user);
-    invite.usedById = user.id;
-    invite.usedAt = iso();
-    this.db.parentStudents.push({
-      parentId: user.id,
-      studentId: invite.studentId,
-      linkedAt: iso(),
-    });
-    this.onChange(this.db);
-    return this.login({ identifier: email, password: dto.password });
   }
 
   forgotPassword() {

@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 import { forbidden } from '../../common/errors/http-errors';
 import { currentUser } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
 import { config } from '../../config';
 import { authService } from './auth.service';
 import { changePasswordSchema } from './dto/change-password.dto';
@@ -119,17 +118,6 @@ route(authRouter, {
   body: changePasswordSchema,
   status: 204,
   handler: (req) => authService.changePassword(currentUser(req).id, req.body),
-});
-
-/** name, email, phone, password, inviteCode */
-route(authRouter, {
-  method: 'post',
-  path: '/auth/register-parent',
-  name: 'registerParent',
-  tag,
-  public: true,
-  throttle: LOGIN_LIMIT,
-  handler: () => notImplemented('FR-AUTH-02'),
 });
 
 route(authRouter, {

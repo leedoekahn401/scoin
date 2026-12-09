@@ -52,7 +52,6 @@ import type {
   PrintableCard,
   ReconciliationReport,
   Refund,
-  RegisterParentDto,
   ReportRangeQuery,
   RequestsQuery,
   ResetPasswordDto,
@@ -118,8 +117,6 @@ export interface AuthApi {
   updateMe(dto: UpdateMeDto): Promise<Me>;
   /** POST /auth/change-password */
   changePassword(dto: ChangePasswordDto): Promise<void>;
-  /** POST /auth/register-parent */
-  registerParent(dto: RegisterParentDto): Promise<LoginResult>;
   /** POST /auth/forgot-password */
   forgotPassword(dto: ForgotPasswordDto): Promise<void>;
   /** POST /auth/reset-password */

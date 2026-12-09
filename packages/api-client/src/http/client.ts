@@ -256,15 +256,6 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
       me: () => get('/me'),
       updateMe: (dto) => patch('/me', dto),
       changePassword: (dto) => post('/auth/change-password', dto),
-      registerParent: async (dto) => {
-        const result = await request<Awaited<ReturnType<SchoolCoinApi['auth']['login']>>>(
-          'POST',
-          '/auth/register-parent',
-          { body: dto, noRefresh: true },
-        );
-        tokens.setAccess(result.accessToken);
-        return result;
-      },
       forgotPassword: (dto) => post('/auth/forgot-password', dto),
       resetPassword: (dto) => post('/auth/reset-password', dto),
       hasSession: () => tokens.access !== null,
