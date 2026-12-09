@@ -1106,6 +1106,10 @@ export interface components {
         CARD_LOCKED?: boolean;
       };
     };
+    UpdateControlsDto: {
+      dailyLimitCredits?: number | null;
+      lowBalanceThreshold?: number | null;
+    };
     CreateParentDto: {
       fullName: string;
       /** Format: email */
@@ -1554,7 +1558,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateControlsDto'];
+      };
+    };
     responses: {
       200: {
         headers: {

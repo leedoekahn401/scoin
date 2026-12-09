@@ -116,13 +116,16 @@ export class PosService {
     try {
       result = await this.prisma.$transaction(async (tx) => {
         const wallet = await this.wallets.lockWallet(tx, student.id);
-
-        const remaining = await this.remainingToday(tx, student, wallet.id);
+        const controls = await tx.student.findUniqueOrThrow({
+          where: { id: student.id },
+          select: { dailyLimitCredits: true },
+        });
+        const remaining = await this.remainingToday(tx, controls, wallet.id);
         if (remaining !== null && total > remaining) {
           throw ruleViolation('DAILY_LIMIT_REACHED', 'Daily limit reached', {
             remainingToday: remaining,
             total,
-            dailyLimit: student.dailyLimitCredits,
+            dailyLimit: controls.dailyLimitCredits,
           });
         }
 

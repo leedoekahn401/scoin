@@ -160,7 +160,7 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
 
       await notificationsService.checkLowBalance(studentId, 50);
       expect(rearmSpy).toHaveBeenCalledWith({
-        where: { id: studentId, lowBalanceAlerted: true },
+        where: { id: studentId, lowBalanceThreshold: 20, lowBalanceAlerted: true },
         data: { lowBalanceAlerted: false },
       });
       expect(inAppSpy).not.toHaveBeenCalled();

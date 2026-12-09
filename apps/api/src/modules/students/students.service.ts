@@ -98,8 +98,9 @@ export class StudentsService {
     parentId: string,
     studentId: string,
     now: Date = new Date(),
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<ChildDetail> {
-    const link = await this.prisma.parentStudent.findUnique({
+    const link = await db.parentStudent.findUnique({
       where: { parentId_studentId: { parentId, studentId } },
       select: {
         student: {
@@ -118,7 +119,7 @@ export class StudentsService {
     if (!link) throw forbidden('Not your child');
 
     const { student } = link;
-    const summary = await this.toChildSummary(student, now);
+    const summary = await this.toChildSummary(student, now, db);
     const { dailyLimitCredits, spentTodayCredits } = summary;
     const [card] = student.cards;
 
@@ -440,7 +441,11 @@ export class StudentsService {
     });
   }
 
-  private async toChildSummary(student: ChildSummaryRow, now: Date): Promise<ChildSummary> {
+  private async toChildSummary(
+    student: ChildSummaryRow,
+    now: Date,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<ChildSummary> {
     const wallet = ensureFound(student.wallet, 'Wallet');
     return {
       studentId: student.id,
@@ -448,7 +453,7 @@ export class StudentsService {
       className: student.className,
       photoUrl: student.photoUrl,
       balanceCredits: wallet.balanceCredits,
-      spentTodayCredits: await this.wallets.todaySpent(this.prisma, wallet.id, now),
+      spentTodayCredits: await this.wallets.todaySpent(db, wallet.id, now),
       dailyLimitCredits: student.dailyLimitCredits,
       lowBalanceThreshold: student.lowBalanceThreshold,
       cardStatus: student.cards[0]?.status ?? null,

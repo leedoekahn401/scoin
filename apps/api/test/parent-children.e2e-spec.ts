@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { hashSecret } from '../src/common/utils/hash';
+import { posService } from '../src/modules/pos/pos.service';
 import { walletService } from '../src/modules/wallet/wallet.service';
 import { prisma } from '../src/prisma';
 
@@ -226,5 +227,143 @@ describe('Parent linked children (FR-FAM-04)', () => {
       .get(`${path}/invalid-id`)
       .set('Authorization', `Bearer ${parentToken}`)
       .expect(400);
+  });
+
+  describe('Shared child controls (FR-CTL-01…03)', () => {
+    function patchControls(studentId: string, body: object, token?: string) {
+      const patch = request(app).patch(`${path}/${studentId}/controls`).send(body);
+      return token ? patch.set('Authorization', `Bearer ${token}`) : patch;
+    }
+
+    it('rejects invalid input and parents without a link', async () => {
+      const valid = { dailyLimitCredits: 40 };
+      await patchControls(childId, valid).expect(401);
+      await patchControls(childId, valid, adminToken).expect(403);
+      await patchControls(childId, valid, unlinkedToken).expect(403);
+      await patchControls('invalid-id', valid, parentToken).expect(400);
+      for (const body of [
+        { dailyLimitCredits: 0 },
+        { dailyLimitCredits: 1001 },
+        { dailyLimitCredits: 2.5 },
+        { dailyLimitCredits: '40' },
+        { lowBalanceThreshold: 0 },
+        { lowBalanceThreshold: 10_001 },
+      ]) {
+        await patchControls(childId, body, parentToken).expect(400);
+      }
+    });
+
+    it('merges changes from both parents and lets either parent remove a control', async () => {
+      const child = await prisma.student.create({
+        data: {
+          studentCode: `P${randomUUID()}`,
+          fullName: 'Shared controls',
+          className: '7A',
+          wallet: { create: {} },
+          parents: { create: [{ parentId }, { parentId: coParentId }] },
+        },
+      });
+      const [updated] = await Promise.all([
+        patchControls(child.id, { dailyLimitCredits: 1000 }, parentToken).expect(200),
+        patchControls(child.id, { lowBalanceThreshold: 10_000 }, coParentToken).expect(200),
+      ]);
+      expect(updated.body).toMatchObject({
+        studentId: child.id,
+        dailyLimitCredits: 1000,
+        remainingTodayCredits: 1000,
+        coParents: [{ id: coParentId }],
+      });
+      const detail = await request(app)
+        .get(`${path}/${child.id}`)
+        .set('Authorization', `Bearer ${coParentToken}`)
+        .expect(200);
+      expect(detail.body).toMatchObject({ dailyLimitCredits: 1000, lowBalanceThreshold: 10_000 });
+
+      await prisma.student.update({ where: { id: child.id }, data: { lowBalanceAlerted: true } });
+      await patchControls(child.id, { lowBalanceThreshold: 10_000 }, coParentToken).expect(200);
+      expect(await prisma.student.findUniqueOrThrow({ where: { id: child.id } })).toMatchObject({
+        lowBalanceAlerted: true,
+      });
+
+      const withoutLimit = await patchControls(
+        child.id,
+        { dailyLimitCredits: null },
+        coParentToken,
+      ).expect(200);
+      expect(withoutLimit.body).toMatchObject({
+        dailyLimitCredits: null,
+        remainingTodayCredits: null,
+        lowBalanceThreshold: 10_000,
+      });
+      const withoutAlert = await patchControls(
+        child.id,
+        { lowBalanceThreshold: null },
+        parentToken,
+      ).expect(200);
+      expect(withoutAlert.body).toMatchObject({
+        dailyLimitCredits: null,
+        lowBalanceThreshold: null,
+      });
+      expect(await prisma.student.findUniqueOrThrow({ where: { id: child.id } })).toMatchObject({
+        lowBalanceAlerted: false,
+      });
+    });
+
+    it('applies the committed limit to a charge waiting to lock the wallet', async () => {
+      const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
+      const card = await prisma.card.create({
+        data: { studentId: secondChildId, code: randomUUID(), issuedById: cashier.id },
+      });
+      const category = await prisma.menuCategory.create({ data: { name: 'Controls test' } });
+      const item = await prisma.menuItem.create({
+        data: { categoryId: category.id, name: 'Test item', priceCredits: 10 },
+      });
+      await prisma.$transaction((tx) =>
+        walletService.credit(tx, {
+          studentId: secondChildId,
+          amountCredits: 25,
+          type: 'TOPUP_CASH',
+          refType: 'TOP_UP',
+          refId: randomUUID(),
+        }),
+      );
+
+      let resumeCharge!: () => void;
+      let reachedLock!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        resumeCharge = resolve;
+      });
+      const ready = new Promise<void>((resolve) => {
+        reachedLock = resolve;
+      });
+      const lockWallet = walletService.lockWallet.bind(walletService);
+      const spy = jest
+        .spyOn(walletService, 'lockWallet')
+        .mockImplementationOnce(async (...args) => {
+          reachedLock();
+          await paused;
+          return lockWallet(...args);
+        });
+      const idempotencyKey = randomUUID();
+      const charge = posService.charge(cashier.id, {
+        cardCode: card.code,
+        items: [{ menuItemId: item.id, quantity: 1 }],
+        idempotencyKey,
+      });
+      try {
+        await Promise.race([ready, charge]);
+        await patchControls(secondChildId, { dailyLimitCredits: 5 }, parentToken).expect(200);
+        resumeCharge();
+        await expect(charge).rejects.toMatchObject({ code: 'DAILY_LIMIT_REACHED' });
+        expect(await prisma.order.findUnique({ where: { idempotencyKey } })).toBeNull();
+        expect(
+          await prisma.wallet.findUniqueOrThrow({ where: { studentId: secondChildId } }),
+        ).toMatchObject({ balanceCredits: 25 });
+      } finally {
+        resumeCharge();
+        await charge.catch(() => undefined);
+        spy.mockRestore();
+      }
+    });
   });
 });

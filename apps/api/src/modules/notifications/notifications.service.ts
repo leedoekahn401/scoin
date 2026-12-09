@@ -167,7 +167,11 @@ export class NotificationsService {
 
     // Atomic conditional update so concurrent calls send at most one alert.
     const { count } = await this.prisma.student.updateMany({
-      where: { id: studentId, lowBalanceAlerted: !below },
+      where: {
+        id: studentId,
+        lowBalanceThreshold: student.lowBalanceThreshold,
+        lowBalanceAlerted: !below,
+      },
       data: { lowBalanceAlerted: below },
     });
     if (count === 0 || !below || student.parents.length === 0) return;
