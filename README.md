@@ -40,18 +40,18 @@ then `pnpm db:seed`.
 
 ## Scripts
 
-| Script                         | Does                                                                                |
-| ------------------------------ | ----------------------------------------------------------------------------------- |
-| `pnpm dev`                     | runs API + 4 apps in parallel (Turbo)                                               |
-| `pnpm build`                   | builds everything                                                                   |
-| `pnpm lint` / `pnpm typecheck` | across all workspaces                                                               |
-| `pnpm test`                    | unit tests (Jest)                                                                   |
-| `pnpm test:e2e`                | API end-to-end tests (needs `DATABASE_URL` pointing at `schoolcoin_test`)           |
-| `pnpm test:ui`                 | Playwright, one happy path per app (first: `pnpm exec playwright install chromium`) |
-| `pnpm db:migrate`              | `prisma migrate dev`                                                                |
-| `pnpm db:seed`                 | loads demo data                                                                     |
-| `pnpm db:reset`                | drop, migrate, seed                                                                 |
-| `pnpm api:generate`            | refreshes `packages/api-client` from the running API                                |
+| Script                         | Does                                                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                     | runs API + 4 apps in parallel (Turbo)                                                                         |
+| `pnpm build`                   | builds everything                                                                                             |
+| `pnpm lint` / `pnpm typecheck` | across all workspaces                                                                                         |
+| `pnpm test`                    | unit tests (Jest)                                                                                             |
+| `pnpm test:e2e`                | API end-to-end tests (needs `DATABASE_URL` pointing at `schoolcoin_test`)                                     |
+| `pnpm test:ui`                 | Playwright UI tests for all four apps on the in-browser mock (first: `pnpm exec playwright install chromium`) |
+| `pnpm db:migrate`              | `prisma migrate dev`                                                                                          |
+| `pnpm db:seed`                 | loads demo data                                                                                               |
+| `pnpm db:reset`                | drop, migrate, seed                                                                                           |
+| `pnpm api:generate`            | refreshes `packages/api-client` from the running API                                                          |
 
 ## Where things live
 
@@ -92,7 +92,7 @@ are in [front-end conventions](docs/frontend/CONVENTIONS.md).
 ```bash
 pnpm verify                                   # SRS §B13 walkthrough on the mock engine
 pnpm smoke:http                               # real HttpApi ↔ mock API (start it on :4010 first)
-pnpm test:ui                                  # one Playwright happy path per app
+pnpm test:ui                                  # Playwright UI tests, every screen of the four apps
 node scripts/lint-copy.mjs apps/admin/src apps/pos/src apps/kiosk/src apps/parent/src packages/ui/src
 ```
 

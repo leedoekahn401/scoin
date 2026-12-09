@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// B11: one happy path per app. Start the apps first (`pnpm dev`), or let CI start built apps.
+// UI tests for the four apps (e2e/<app>.spec.ts), run against the in-browser mock API, so every
+// browser context starts from a fresh seed. Start the apps first (`pnpm dev`), or build them and
+// let Playwright start them (`pnpm build && pnpm test:ui`), as CI does.
 // First run: `pnpm exec playwright install chromium`.
 const apps = [
   { name: 'pos', port: 3001 },
