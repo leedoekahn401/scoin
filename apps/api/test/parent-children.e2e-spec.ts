@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { hashSecret } from '../src/common/utils/hash';
+import { kioskService } from '../src/modules/kiosk/kiosk.service';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { posService } from '../src/modules/pos/pos.service';
 import { walletService } from '../src/modules/wallet/wallet.service';
 import { prisma } from '../src/prisma';
@@ -363,6 +365,121 @@ describe('Parent linked children (FR-FAM-04)', () => {
         resumeCharge();
         await charge.catch(() => undefined);
         spy.mockRestore();
+      }
+    });
+  });
+
+  describe('Parent card locking (FR-CTL-04)', () => {
+    const lockCard = (studentId: string) => request(app).post(`${path}/${studentId}/card/lock`);
+    const bearer = (token: string) => `Bearer ${token}`;
+
+    it('requires a valid student ID and a linked parent', async () => {
+      await lockCard(childId).expect(401);
+      await lockCard(childId).set('Authorization', bearer(adminToken)).expect(403);
+      await lockCard(childId).set('Authorization', bearer(unlinkedToken)).expect(403);
+      await lockCard('invalid-id').set('Authorization', bearer(parentToken)).expect(400);
+    });
+
+    it('returns current child details when there is no active card', async () => {
+      const child = await prisma.student.create({
+        data: {
+          studentCode: `P${randomUUID()}`,
+          fullName: 'No active card',
+          className: '7A',
+          wallet: { create: {} },
+          parents: { create: { parentId } },
+        },
+      });
+      const res = await lockCard(child.id).set('Authorization', bearer(parentToken)).expect(200);
+      expect(res.body).toMatchObject({ studentId: child.id, card: null, cardStatus: null });
+    });
+
+    it('locks the card once for both parents and stops a pending POS charge', async () => {
+      const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
+      const child = await prisma.student.create({
+        data: {
+          studentCode: `P${randomUUID()}`,
+          fullName: 'Card lock',
+          className: '7A',
+          wallet: { create: {} },
+          parents: { create: [{ parentId }, { parentId: coParentId }] },
+        },
+      });
+      const card = await prisma.card.create({
+        data: { studentId: child.id, code: randomUUID(), issuedById: cashier.id },
+      });
+      const category = await prisma.menuCategory.create({ data: { name: 'Card lock test' } });
+      const item = await prisma.menuItem.create({
+        data: { categoryId: category.id, name: 'Test item', priceCredits: 10 },
+      });
+      await prisma.$transaction((tx) =>
+        walletService.credit(tx, {
+          studentId: child.id,
+          amountCredits: 25,
+          type: 'TOPUP_CASH',
+          refType: 'TOP_UP',
+          refId: randomUUID(),
+        }),
+      );
+
+      let resumeCharge!: () => void;
+      let reachedLock!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        resumeCharge = resolve;
+      });
+      const ready = new Promise<void>((resolve) => {
+        reachedLock = resolve;
+      });
+      const lockWallet = walletService.lockWallet.bind(walletService);
+      const walletSpy = jest
+        .spyOn(walletService, 'lockWallet')
+        .mockImplementationOnce(async (...args) => {
+          reachedLock();
+          await paused;
+          return lockWallet(...args);
+        });
+      const mailSpy = jest.spyOn(mailService, 'send').mockResolvedValue();
+      const idempotencyKey = randomUUID();
+      const charge = posService.charge(cashier.id, {
+        cardCode: card.code,
+        items: [{ menuItemId: item.id, quantity: 1 }],
+        idempotencyKey,
+      });
+
+      try {
+        await Promise.race([ready, charge]);
+        const results = await Promise.all([
+          lockCard(child.id).set('Authorization', bearer(parentToken)).expect(200),
+          lockCard(child.id).set('Authorization', bearer(coParentToken)).expect(200),
+        ]);
+        for (const { body } of results) {
+          expect(body).toMatchObject({
+            studentId: child.id,
+            card: { id: card.id, status: 'LOCKED' },
+            cardStatus: 'LOCKED',
+          });
+        }
+
+        resumeCharge();
+        await expect(charge).rejects.toMatchObject({ code: 'CARD_INACTIVE' });
+        await expect(kioskService.identify(card.code)).rejects.toMatchObject({
+          code: 'CARD_INACTIVE',
+        });
+        expect(await prisma.order.findUnique({ where: { idempotencyKey } })).toBeNull();
+        expect(
+          await prisma.wallet.findUniqueOrThrow({ where: { studentId: child.id } }),
+        ).toMatchObject({ balanceCredits: 25 });
+        const notices = await prisma.notification.findMany({
+          where: { type: 'CARD_LOCKED', data: { path: ['cardId'], equals: card.id } },
+          select: { userId: true },
+        });
+        expect(notices.map(({ userId }) => userId).sort()).toEqual([parentId, coParentId].sort());
+        expect(mailSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        resumeCharge();
+        await charge.catch(() => undefined);
+        walletSpy.mockRestore();
+        mailSpy.mockRestore();
       }
     });
   });
