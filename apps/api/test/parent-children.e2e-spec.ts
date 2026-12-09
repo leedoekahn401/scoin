@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { hashSecret } from '../src/common/utils/hash';
+import { kioskService } from '../src/modules/kiosk/kiosk.service';
+import { mailService } from '../src/modules/notifications/mail.service';
+import { posService } from '../src/modules/pos/pos.service';
+import { postLedgerTransaction, schoolWalletId } from '../src/modules/wallet/ledger.service';
 import { walletService } from '../src/modules/wallet/wallet.service';
 import { prisma } from '../src/prisma';
 
@@ -226,5 +230,405 @@ describe('Parent linked children (FR-FAM-04)', () => {
       .get(`${path}/invalid-id`)
       .set('Authorization', `Bearer ${parentToken}`)
       .expect(400);
+  });
+
+  describe('Shared child controls (FR-CTL-01…03)', () => {
+    function patchControls(studentId: string, body: object, token?: string) {
+      const patch = request(app).patch(`${path}/${studentId}/controls`).send(body);
+      return token ? patch.set('Authorization', `Bearer ${token}`) : patch;
+    }
+
+    it('rejects invalid input and parents without a link', async () => {
+      const valid = { dailyLimitCredits: 40 };
+      await patchControls(childId, valid).expect(401);
+      await patchControls(childId, valid, adminToken).expect(403);
+      await patchControls(childId, valid, unlinkedToken).expect(403);
+      await patchControls('invalid-id', valid, parentToken).expect(400);
+      for (const body of [
+        { dailyLimitCredits: 0 },
+        { dailyLimitCredits: 1001 },
+        { dailyLimitCredits: 2.5 },
+        { dailyLimitCredits: '40' },
+        { lowBalanceThreshold: 0 },
+        { lowBalanceThreshold: 10_001 },
+      ]) {
+        await patchControls(childId, body, parentToken).expect(400);
+      }
+    });
+
+    it('merges changes from both parents and lets either parent remove a control', async () => {
+      const child = await prisma.student.create({
+        data: {
+          studentCode: `P${randomUUID()}`,
+          fullName: 'Shared controls',
+          className: '7A',
+          wallet: { create: {} },
+          parents: { create: [{ parentId }, { parentId: coParentId }] },
+        },
+      });
+      const [updated] = await Promise.all([
+        patchControls(child.id, { dailyLimitCredits: 1000 }, parentToken).expect(200),
+        patchControls(child.id, { lowBalanceThreshold: 10_000 }, coParentToken).expect(200),
+      ]);
+      expect(updated.body).toMatchObject({
+        studentId: child.id,
+        dailyLimitCredits: 1000,
+        remainingTodayCredits: 1000,
+        coParents: [{ id: coParentId }],
+      });
+      const detail = await request(app)
+        .get(`${path}/${child.id}`)
+        .set('Authorization', `Bearer ${coParentToken}`)
+        .expect(200);
+      expect(detail.body).toMatchObject({ dailyLimitCredits: 1000, lowBalanceThreshold: 10_000 });
+
+      await prisma.student.update({ where: { id: child.id }, data: { lowBalanceAlerted: true } });
+      await patchControls(child.id, { lowBalanceThreshold: 10_000 }, coParentToken).expect(200);
+      expect(await prisma.student.findUniqueOrThrow({ where: { id: child.id } })).toMatchObject({
+        lowBalanceAlerted: true,
+      });
+
+      const withoutLimit = await patchControls(
+        child.id,
+        { dailyLimitCredits: null },
+        coParentToken,
+      ).expect(200);
+      expect(withoutLimit.body).toMatchObject({
+        dailyLimitCredits: null,
+        remainingTodayCredits: null,
+        lowBalanceThreshold: 10_000,
+      });
+      const withoutAlert = await patchControls(
+        child.id,
+        { lowBalanceThreshold: null },
+        parentToken,
+      ).expect(200);
+      expect(withoutAlert.body).toMatchObject({
+        dailyLimitCredits: null,
+        lowBalanceThreshold: null,
+      });
+      expect(await prisma.student.findUniqueOrThrow({ where: { id: child.id } })).toMatchObject({
+        lowBalanceAlerted: false,
+      });
+    });
+
+    it('applies the committed limit to a charge waiting to lock the wallet', async () => {
+      const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
+      const card = await prisma.card.create({
+        data: { studentId: secondChildId, code: randomUUID(), issuedById: cashier.id },
+      });
+      const category = await prisma.menuCategory.create({ data: { name: 'Controls test' } });
+      const item = await prisma.menuItem.create({
+        data: { categoryId: category.id, name: 'Test item', priceCredits: 10 },
+      });
+      await prisma.$transaction((tx) =>
+        walletService.credit(tx, {
+          studentId: secondChildId,
+          amountCredits: 25,
+          type: 'TOPUP_CASH',
+          refType: 'TOP_UP',
+          refId: randomUUID(),
+        }),
+      );
+
+      let resumeCharge!: () => void;
+      let reachedLock!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        resumeCharge = resolve;
+      });
+      const ready = new Promise<void>((resolve) => {
+        reachedLock = resolve;
+      });
+      const lockWallet = walletService.lockWallet.bind(walletService);
+      const spy = jest
+        .spyOn(walletService, 'lockWallet')
+        .mockImplementationOnce(async (...args) => {
+          reachedLock();
+          await paused;
+          return lockWallet(...args);
+        });
+      const idempotencyKey = randomUUID();
+      const charge = posService.charge(cashier.id, {
+        cardCode: card.code,
+        items: [{ menuItemId: item.id, quantity: 1 }],
+        idempotencyKey,
+      });
+      try {
+        await Promise.race([ready, charge]);
+        await patchControls(secondChildId, { dailyLimitCredits: 5 }, parentToken).expect(200);
+        resumeCharge();
+        await expect(charge).rejects.toMatchObject({ code: 'DAILY_LIMIT_REACHED' });
+        expect(await prisma.order.findUnique({ where: { idempotencyKey } })).toBeNull();
+        expect(
+          await prisma.wallet.findUniqueOrThrow({ where: { studentId: secondChildId } }),
+        ).toMatchObject({ balanceCredits: 25 });
+      } finally {
+        resumeCharge();
+        await charge.catch(() => undefined);
+        spy.mockRestore();
+      }
+    });
+  });
+
+  describe('Parent card locking (FR-CTL-04)', () => {
+    const lockCard = (studentId: string) => request(app).post(`${path}/${studentId}/card/lock`);
+    const bearer = (token: string) => `Bearer ${token}`;
+
+    it('requires a valid student ID and a linked parent', async () => {
+      await lockCard(childId).expect(401);
+      await lockCard(childId).set('Authorization', bearer(adminToken)).expect(403);
+      await lockCard(childId).set('Authorization', bearer(unlinkedToken)).expect(403);
+      await lockCard('invalid-id').set('Authorization', bearer(parentToken)).expect(400);
+    });
+
+    it('returns current child details when there is no active card', async () => {
+      const child = await prisma.student.create({
+        data: {
+          studentCode: `P${randomUUID()}`,
+          fullName: 'No active card',
+          className: '7A',
+          wallet: { create: {} },
+          parents: { create: { parentId } },
+        },
+      });
+      const res = await lockCard(child.id).set('Authorization', bearer(parentToken)).expect(200);
+      expect(res.body).toMatchObject({ studentId: child.id, card: null, cardStatus: null });
+    });
+
+    it('locks the card once for both parents and stops a pending POS charge', async () => {
+      const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
+      const child = await prisma.student.create({
+        data: {
+          studentCode: `P${randomUUID()}`,
+          fullName: 'Card lock',
+          className: '7A',
+          wallet: { create: {} },
+          parents: { create: [{ parentId }, { parentId: coParentId }] },
+        },
+      });
+      const card = await prisma.card.create({
+        data: { studentId: child.id, code: randomUUID(), issuedById: cashier.id },
+      });
+      const category = await prisma.menuCategory.create({ data: { name: 'Card lock test' } });
+      const item = await prisma.menuItem.create({
+        data: { categoryId: category.id, name: 'Test item', priceCredits: 10 },
+      });
+      await prisma.$transaction((tx) =>
+        walletService.credit(tx, {
+          studentId: child.id,
+          amountCredits: 25,
+          type: 'TOPUP_CASH',
+          refType: 'TOP_UP',
+          refId: randomUUID(),
+        }),
+      );
+
+      let resumeCharge!: () => void;
+      let reachedLock!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        resumeCharge = resolve;
+      });
+      const ready = new Promise<void>((resolve) => {
+        reachedLock = resolve;
+      });
+      const lockWallet = walletService.lockWallet.bind(walletService);
+      const walletSpy = jest
+        .spyOn(walletService, 'lockWallet')
+        .mockImplementationOnce(async (...args) => {
+          reachedLock();
+          await paused;
+          return lockWallet(...args);
+        });
+      const mailSpy = jest.spyOn(mailService, 'send').mockResolvedValue();
+      const idempotencyKey = randomUUID();
+      const charge = posService.charge(cashier.id, {
+        cardCode: card.code,
+        items: [{ menuItemId: item.id, quantity: 1 }],
+        idempotencyKey,
+      });
+
+      try {
+        await Promise.race([ready, charge]);
+        const results = await Promise.all([
+          lockCard(child.id).set('Authorization', bearer(parentToken)).expect(200),
+          lockCard(child.id).set('Authorization', bearer(coParentToken)).expect(200),
+        ]);
+        for (const { body } of results) {
+          expect(body).toMatchObject({
+            studentId: child.id,
+            card: { id: card.id, status: 'LOCKED' },
+            cardStatus: 'LOCKED',
+          });
+        }
+
+        resumeCharge();
+        await expect(charge).rejects.toMatchObject({ code: 'CARD_INACTIVE' });
+        await expect(kioskService.identify(card.code)).rejects.toMatchObject({
+          code: 'CARD_INACTIVE',
+        });
+        expect(await prisma.order.findUnique({ where: { idempotencyKey } })).toBeNull();
+        expect(
+          await prisma.wallet.findUniqueOrThrow({ where: { studentId: child.id } }),
+        ).toMatchObject({ balanceCredits: 25 });
+        const notices = await prisma.notification.findMany({
+          where: { type: 'CARD_LOCKED', data: { path: ['cardId'], equals: card.id } },
+          select: { userId: true },
+        });
+        expect(notices.map(({ userId }) => userId).sort()).toEqual([parentId, coParentId].sort());
+        expect(mailSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        resumeCharge();
+        await charge.catch(() => undefined);
+        walletSpy.mockRestore();
+        mailSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('Child transaction history (UC-03)', () => {
+    const history = (studentId: string) => request(app).get(`${path}/${studentId}/transactions`);
+    const bearer = (token: string) => `Bearer ${token}`;
+
+    it('requires a linked parent and validates transaction filters', async () => {
+      await history(childId).expect(401);
+      await history(childId).set('Authorization', bearer(adminToken)).expect(403);
+      await history(childId).set('Authorization', bearer(unlinkedToken)).expect(403);
+      await history(secondChildId).set('Authorization', bearer(coParentToken)).expect(403);
+      await history('invalid-id').set('Authorization', bearer(parentToken)).expect(400);
+      for (const query of [
+        { from: '2026-03-02', to: '2026-03-01' },
+        { from: '2026-02-30' },
+        { type: 'UNKNOWN' },
+        { page: 0 },
+        { pageSize: 101 },
+      ]) {
+        await history(childId).set('Authorization', bearer(parentToken)).query(query).expect(400);
+      }
+    });
+
+    it('paginates the student ledger by Vietnam date and includes the saved order lines', async () => {
+      const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
+      const child = await prisma.student.create({
+        data: {
+          studentCode: `P${randomUUID()}`,
+          fullName: 'Transaction history',
+          className: '7A',
+          wallet: { create: {} },
+          parents: { create: [{ parentId }, { parentId: coParentId }] },
+        },
+        include: { wallet: true },
+      });
+      const walletId = child.wallet!.id;
+      const card = await prisma.card.create({
+        data: { studentId: child.id, code: randomUUID(), issuedById: cashier.id },
+      });
+      const category = await prisma.menuCategory.create({ data: { name: 'History test' } });
+      const item = await prisma.menuItem.create({
+        data: { categoryId: category.id, name: 'Current name', priceCredits: 50 },
+      });
+      const order = await prisma.order.create({
+        data: {
+          studentId: child.id,
+          cardId: card.id,
+          cashierId: cashier.id,
+          idempotencyKey: randomUUID(),
+          totalCredits: 14,
+          pinVerified: false,
+          items: {
+            create: {
+              menuItemId: item.id,
+              nameSnapshot: 'Original name',
+              unitPriceCredits: 7,
+              quantity: 2,
+            },
+          },
+        },
+      });
+      const from = '2026-03-02';
+      const purchaseAt = '2026-03-01T17:00:00.000Z';
+      const reversalAt = '2026-03-02T16:59:59.999Z';
+      await prisma.$transaction(async (tx) => {
+        const office = await schoolWalletId(tx, 'CASH_OFFICE');
+        const cafeteria = await schoolWalletId(tx, 'CAFETERIA');
+        const topUp = (at: string) =>
+          postLedgerTransaction(tx, {
+            type: 'TOPUP_CASH',
+            fromWalletId: office,
+            toWalletId: walletId,
+            amountCredits: 25,
+            refType: 'TOP_UP',
+            refId: randomUUID(),
+            at: new Date(at),
+          });
+        await topUp('2026-03-01T16:59:59.999Z');
+        await postLedgerTransaction(tx, {
+          type: 'PURCHASE',
+          fromWalletId: walletId,
+          toWalletId: cafeteria,
+          amountCredits: 14,
+          refType: 'ORDER',
+          refId: order.id,
+          actorId: cashier.id,
+          at: new Date(purchaseAt),
+        });
+        await postLedgerTransaction(tx, {
+          type: 'VOID_REVERSAL',
+          fromWalletId: cafeteria,
+          toWalletId: walletId,
+          amountCredits: 14,
+          refType: 'ORDER',
+          refId: order.id,
+          at: new Date(reversalAt),
+        });
+        await topUp('2026-03-02T17:00:00.000Z');
+      });
+
+      const first = await history(child.id)
+        .set('Authorization', bearer(parentToken))
+        .query({ from, to: from, pageSize: 1 })
+        .expect(200);
+      expect(first.body).toMatchObject({
+        total: 2,
+        page: 1,
+        pageSize: 1,
+        items: [
+          { type: 'VOID_REVERSAL', amountCredits: 14, balanceAfter: 25, createdAt: reversalAt },
+        ],
+      });
+      const second = await history(child.id)
+        .set('Authorization', bearer(coParentToken))
+        .query({ from, to: from, page: 2, pageSize: 1 })
+        .expect(200);
+      expect(second.body).toMatchObject({
+        total: 2,
+        page: 2,
+        pageSize: 1,
+        items: [
+          {
+            id: expect.any(String),
+            walletId,
+            type: 'PURCHASE',
+            amountCredits: -14,
+            balanceAfter: 11,
+            createdAt: purchaseAt,
+            refId: order.id,
+            actorName: cashier.fullName,
+            items: [
+              {
+                menuItemId: item.id,
+                nameSnapshot: 'Original name',
+                unitPriceCredits: 7,
+                quantity: 2,
+              },
+            ],
+          },
+        ],
+      });
+      const filtered = await history(child.id)
+        .set('Authorization', bearer(parentToken))
+        .query({ from, to: from, type: 'PURCHASE' })
+        .expect(200);
+      expect(filtered.body).toEqual({ items: second.body.items, total: 1, page: 1, pageSize: 20 });
+    });
   });
 });

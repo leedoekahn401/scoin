@@ -1106,6 +1106,10 @@ export interface components {
         CARD_LOCKED?: boolean;
       };
     };
+    UpdateControlsDto: {
+      dailyLimitCredits?: number | null;
+      lowBalanceThreshold?: number | null;
+    };
     CreateParentDto: {
       fullName: string;
       /** Format: email */
@@ -1554,7 +1558,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateControlsDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -2499,7 +2507,16 @@ export interface operations {
   };
   students_transactions: {
     parameters: {
-      query?: never;
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description First day, YYYY-MM-DD (Vietnam time) */
+        from?: string;
+        /** @description Last day, YYYY-MM-DD (Vietnam time), inclusive */
+        to?: string;
+        type?:
+          'TOPUP_SEPAY' | 'TOPUP_CASH' | 'PURCHASE' | 'VOID_REVERSAL' | 'REFUND' | 'ADJUSTMENT';
+      };
       header?: never;
       path: {
         studentId: string;

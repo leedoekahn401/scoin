@@ -2,7 +2,6 @@ import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
 import { currentUser, idParam, parsedQuery } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
 import { cardsService } from './cards.service';
 import { printCardsQuery } from './dto/cards.dto';
 
@@ -18,7 +17,7 @@ route(cardsRouter, {
   tag,
   roles: PERMISSIONS.OWN_CHILDREN,
   status: 200,
-  handler: () => notImplemented('FR-CTL-04'),
+  handler: (req) => cardsService.lockByParent(currentUser(req).id, idParam(req, 'studentId')),
 });
 
 /** Issues a new card; the previous active card becomes REPLACED (BR-12). */

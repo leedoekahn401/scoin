@@ -102,7 +102,7 @@ export class PosService {
     });
     if (existing) return this.replay(existing);
 
-    const { card, student } = await findActiveCard(this.prisma, dto.cardCode);
+    const { student } = await findActiveCard(this.prisma, dto.cardCode);
     const lines = await this.priceLines(dto.items);
     const total = lines.reduce((sum, l) => sum + l.unitPriceCredits * l.quantity, 0);
 
@@ -116,13 +116,13 @@ export class PosService {
     try {
       result = await this.prisma.$transaction(async (tx) => {
         const wallet = await this.wallets.lockWallet(tx, student.id);
-
-        const remaining = await this.remainingToday(tx, student, wallet.id);
+        const { card, student: currentStudent } = await findActiveCard(tx, dto.cardCode);
+        const remaining = await this.remainingToday(tx, currentStudent, wallet.id);
         if (remaining !== null && total > remaining) {
           throw ruleViolation('DAILY_LIMIT_REACHED', 'Daily limit reached', {
             remainingToday: remaining,
             total,
-            dailyLimit: student.dailyLimitCredits,
+            dailyLimit: currentStudent.dailyLimitCredits,
           });
         }
 

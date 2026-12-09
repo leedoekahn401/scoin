@@ -3,8 +3,8 @@ import { Router } from 'express';
 import { pageQuery } from '../../common/http/query';
 import { currentUser, idParam, parsedQuery } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
 import {
+  childTransactionsQuery,
   createStudentSchema,
   importStudentsSchema,
   listStudentsQuery,
@@ -46,7 +46,13 @@ route(studentsRouter, {
   name: 'transactions',
   tag,
   roles: PERMISSIONS.OWN_CHILDREN,
-  handler: () => notImplemented('UC-03'),
+  query: childTransactionsQuery,
+  handler: (req) =>
+    studentsService.childTransactions(
+      currentUser(req).id,
+      idParam(req, 'studentId'),
+      parsedQuery(req, childTransactionsQuery),
+    ),
 });
 
 // ---- admin

@@ -1,9 +1,11 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
+import { currentUser, idParam } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
+import { controlsService } from './controls.service';
+import { updateControlsSchema } from './dto/update-controls.dto';
 
-/** BE-2 — FR-CTL-01…03 */
+/** BE-3 — FR-CTL-01…03 */
 export const controlsRouter = Router();
 
 /** {dailyLimitCredits, lowBalanceThreshold}; null turns a control off. */
@@ -13,5 +15,7 @@ route(controlsRouter, {
   name: 'update',
   tag: 'parent: controls',
   roles: PERMISSIONS.OWN_CHILDREN,
-  handler: () => notImplemented('FR-CTL-01'),
+  body: updateControlsSchema,
+  handler: (req) =>
+    controlsService.update(currentUser(req).id, idParam(req, 'studentId'), req.body),
 });

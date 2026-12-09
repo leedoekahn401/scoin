@@ -1,6 +1,6 @@
 import { CardStatus, type Card as PrismaCard, type PrismaClient } from '@prisma/client';
-import type { Card, PrintableCard } from '@schoolcoin/types';
-import { badRequest, ensureFound } from '../../common/errors/http-errors';
+import type { Card, ChildDetail, PrintableCard } from '@schoolcoin/types';
+import { badRequest, ensureFound, forbidden } from '../../common/errors/http-errors';
 import { cardCode } from '../../common/utils/codes';
 import { z } from '../../common/zod';
 import { prisma } from '../../prisma';
@@ -8,6 +8,8 @@ import {
   notificationsService,
   type NotificationsService,
 } from '../notifications/notifications.service';
+import { studentsService, type StudentsService } from '../students/students.service';
+import { walletService, type WalletService } from '../wallet/wallet.service';
 
 const guidSchema = z.guid();
 const MAX_PRINT_BATCH = 200;
@@ -23,12 +25,47 @@ function toCard(card: PrismaCard): Card {
   };
 }
 
-/** BE-4 — FR-ADM-02: issue, lock, replace and print student cards. */
+/** BE-4 — FR-ADM-02. BE-3 — FR-CTL-04. */
 export class CardsService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly notifications: NotificationsService,
+    private readonly students: StudentsService,
+    private readonly wallets: WalletService,
   ) {}
+
+  /** FR-CTL-04: only a linked parent may lock the child's current card. */
+  async lockByParent(parentId: string, studentId: string): Promise<ChildDetail> {
+    const { child, lockedCard } = await this.prisma.$transaction(async (tx) => {
+      const link = await tx.parentStudent.findUnique({
+        where: { parentId_studentId: { parentId, studentId } },
+        select: { studentId: true },
+      });
+      if (!link) throw forbidden('Not your child');
+
+      // Use the same wallet lock as POS so the charge sees any lock committed before it.
+      await this.wallets.lockWallet(tx, studentId);
+      const [lockedCard] = await tx.card.updateManyAndReturn({
+        where: { studentId, status: CardStatus.ACTIVE },
+        data: { status: CardStatus.LOCKED },
+        select: { id: true },
+      });
+      const child = await this.students.getChild(parentId, studentId, undefined, tx);
+      return { child, lockedCard };
+    });
+
+    if (lockedCard) {
+      await this.notifications
+        .cardLocked({
+          studentId,
+          cardId: lockedCard.id,
+          reasonText: 'Phụ huynh đã khóa thẻ. Liên hệ văn phòng để được cấp thẻ mới.',
+        })
+        .catch((err: unknown) => console.error('Card lock notification failed', err));
+    }
+
+    return child;
+  }
 
   /** Issues a new ACTIVE card; any previous non-REPLACED card becomes REPLACED (BR-12). */
   async issue(studentId: string, issuedById: string): Promise<Card> {
@@ -137,4 +174,9 @@ export class CardsService {
   }
 }
 
-export const cardsService = new CardsService(prisma, notificationsService);
+export const cardsService = new CardsService(
+  prisma,
+  notificationsService,
+  studentsService,
+  walletService,
+);
