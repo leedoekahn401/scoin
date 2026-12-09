@@ -1,12 +1,15 @@
 import { PERMISSIONS, RULES } from '@schoolcoin/types';
 import { Router } from 'express';
 import { sepayApiKey } from '../../common/http/guards';
+import { parsedQuery } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
+import { paymentsService } from '../payments/payments.service';
+import { listSepayTransactionsQuery } from './dto/list-sepay-transactions.dto';
 import { sepayWebhookSchema } from './dto/sepay-webhook.dto';
 import { sepayService } from './sepay.service';
 
-/** BE-3 — FR-TOP-03, 04, 06, 07; UC-15, UC-23 */
+/** BE-1 — FR-TOP-03, 04, 06, 07; UC-15, UC-23 */
 export const sepayRouter = Router();
 const tag = 'sepay';
 const roles = PERMISSIONS.FINANCE;
@@ -36,7 +39,8 @@ route(sepayRouter, {
   name: 'list',
   tag,
   roles,
-  handler: () => notImplemented('FR-TOP-06'),
+  query: listSepayTransactionsQuery,
+  handler: (req) => paymentsService.list(parsedQuery(req, listSepayTransactionsQuery)),
 });
 
 /** {studentId, note?} — credits the wallet with TOPUP_SEPAY, status RESOLVED. */

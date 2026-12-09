@@ -2,6 +2,7 @@ import { Role, UserStatus, type PrismaClient } from '@prisma/client';
 import { CronJob } from 'cron';
 import { prisma } from '../../prisma';
 import { mailService, type MailService } from '../notifications/mail.service';
+import { emitTopUpEvent } from '../payments/payment-events';
 import { escapeHtml } from '../notifications/template';
 import {
   ledgerService,
@@ -18,7 +19,15 @@ export class JobsService {
   ) {}
 
   /** PENDING top-ups past expiresAt → EXPIRED; push the SSE event (FR-TOP-09). */
-  async expireTopUps() {}
+  async expireTopUps(now: Date = new Date()): Promise<string[]> {
+    // RETURNING: only the rows this update changed, so a top-up paid meanwhile is left alone.
+    const expired = await this.prisma.$queryRaw<{ id: string }[]>`
+      UPDATE top_ups SET status = 'EXPIRED', "updatedAt" = ${now}
+      WHERE status = 'PENDING' AND "expiresAt" <= ${now}
+      RETURNING id`;
+    for (const { id } of expired) emitTopUpEvent({ type: 'EXPIRED', topUpId: id });
+    return expired.map(({ id }) => id);
+  }
 
   /** PENDING or APPROVED requests past expiresAt (7 days) → EXPIRED (FR-REQ-04). */
   async expireRequests(now: Date = new Date()) {
