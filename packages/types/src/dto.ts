@@ -45,14 +45,6 @@ export interface LoginResult {
   user: Me;
 }
 
-export interface RegisterParentDto {
-  fullName: string;
-  email: string;
-  phone: string;
-  password: string;
-  inviteCode: string;
-}
-
 export interface ForgotPasswordDto {
   email: string;
 }

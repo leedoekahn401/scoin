@@ -89,7 +89,6 @@ route('POST', '/auth/refresh', (r) => {
 });
 route('POST', '/auth/logout', (r) => engine.logout(r.ctx));
 route('POST', '/auth/change-password', (r) => engine.changePassword(r.ctx, b(r)));
-route('POST', '/auth/register-parent', (r) => engine.registerParent(b(r)));
 route('POST', '/auth/forgot-password', () => engine.forgotPassword());
 route('POST', '/auth/reset-password', () => engine.resetPassword());
 route('GET', '/me', (r) => engine.me(r.ctx));

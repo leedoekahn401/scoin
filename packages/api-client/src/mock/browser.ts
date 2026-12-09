@@ -92,11 +92,6 @@ export function createMockApi(options: { kioskKey?: string } = {}): SchoolCoinAp
       me: () => call((e, c) => e.me(c)),
       updateMe: (dto) => call((e, c) => e.updateMe(c, dto)),
       changePassword: (dto) => call((e, c) => e.changePassword(c, dto)),
-      registerParent: async (dto) => {
-        const result = await call((e) => e.registerParent(dto));
-        tokens.setAccess(result.accessToken);
-        return result;
-      },
       forgotPassword: () => call((e) => e.forgotPassword()),
       resetPassword: () => call((e) => e.resetPassword()),
       hasSession: () => tokens.access !== null,

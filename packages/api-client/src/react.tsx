@@ -39,7 +39,7 @@ export interface SessionValue {
   signOut: () => Promise<void>;
   /** Re-read /me (after profile edits). */
   refresh: () => Promise<void>;
-  /** Replace the user after register-parent. */
+  /** Replace the signed-in user. */
   setUser: (user: Me) => void;
 }
 
