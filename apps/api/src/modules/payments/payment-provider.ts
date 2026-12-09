@@ -17,6 +17,10 @@ export interface IncomingTransfer {
   amountVnd: number;
   /** Transfer content typed by the payer; the payment code is found in here. */
   content: string;
+  /** A payment code the provider already pulled out of the content, if it does that. */
+  code?: string | null;
+  /** Money out of the school's account is stored but never matched or credited. Default 'in'. */
+  direction?: 'in' | 'out';
   description?: string;
   referenceCode?: string;
   receivedAt: Date;

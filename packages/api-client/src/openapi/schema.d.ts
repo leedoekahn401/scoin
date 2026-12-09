@@ -1236,6 +1236,11 @@ export interface components {
       /** @description The kiosk request this top-up answers */
       creditRequestId?: string;
     };
+    CashTopUpDto: {
+      studentId: string;
+      amountCredits: number;
+      note?: string;
+    };
     CreateUserDto: {
       /** @enum {string} */
       role: 'CASHIER' | 'CAFE_MANAGER' | 'ACCOUNTANT' | 'ADMIN';
@@ -2330,7 +2335,15 @@ export interface operations {
   };
   sepay_list: {
     parameters: {
-      query?: never;
+      query?: {
+        page?: number;
+        pageSize?: number;
+        /** @description First day, YYYY-MM-DD (Vietnam time) */
+        from?: string;
+        /** @description Last day, YYYY-MM-DD (Vietnam time), inclusive */
+        to?: string;
+        status?: 'MATCHED' | 'UNMATCHED' | 'RESOLVED' | 'IGNORED';
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2747,7 +2760,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CashTopUpDto'];
+      };
+    };
     responses: {
       201: {
         headers: {

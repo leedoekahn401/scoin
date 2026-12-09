@@ -1,5 +1,13 @@
-import { TopUpStatus, type Prisma, type PrismaClient } from '@prisma/client';
-import { RULES, type CreateTopUpDto, type TopUp, type TopUpCheckout } from '@schoolcoin/types';
+import { LedgerType, TopUpStatus, type Prisma, type PrismaClient } from '@prisma/client';
+import {
+  RULES,
+  type CashTopUpDto,
+  type CashTopUpReceipt,
+  type CreateTopUpDto,
+  type TopUp,
+  type TopUpCheckout,
+  type TopUpEvent,
+} from '@schoolcoin/types';
 import {
   ensureFound,
   forbidden,
@@ -9,17 +17,27 @@ import {
 import { paymentCode } from '../../common/utils/codes';
 import { creditsToVnd } from '../../common/utils/money';
 import { prisma } from '../../prisma';
+import {
+  notificationsService,
+  type NotificationsService,
+} from '../notifications/notifications.service';
 import { paymentProvider } from '../payments/payments.service';
 import type { PaymentProvider } from '../payments/payment-provider';
+import { walletService, type WalletService } from '../wallet/wallet.service';
+
+/** FR-TOP-10: how many recent top-ups the parent app shows. */
+const RECENT_LIMIT = 30;
 
 const withStudent = { student: { select: { fullName: true } } } satisfies Prisma.TopUpInclude;
 type TopUpRow = Prisma.TopUpGetPayload<{ include: typeof withStudent }>;
 
-/** BE-3 — parent top-ups, cash top-ups, review list. */
+/** BE-1 — parent top-ups, cash top-ups, review list. */
 export class TopupsService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly payments: PaymentProvider,
+    private readonly wallets: WalletService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** FR-TOP-01, 02: a PENDING top-up with a unique payment code, valid for 30 minutes. */
@@ -74,6 +92,96 @@ export class TopupsService {
     return this.toCheckout(topUp);
   }
 
+  /** FR-TOP-10: the latest top-ups for any of the parent's linked children, newest first. */
+  async recent(parentId: string): Promise<TopUp[]> {
+    const rows = await this.prisma.topUp.findMany({
+      where: { student: { parents: { some: { parentId } } } },
+      orderBy: { createdAt: 'desc' },
+      take: RECENT_LIMIT,
+      include: withStudent,
+    });
+    return rows.map(toTopUp);
+  }
+
+  /** The SSE event of a top-up that is already PAID or EXPIRED; null while it can still change. */
+  async finalEvent(id: string): Promise<TopUpEvent | null> {
+    const topUp = await this.prisma.topUp.findUnique({
+      where: { id },
+      select: { status: true, amountCredits: true, sepay: { select: { creditedCredits: true } } },
+    });
+    if (topUp?.status === TopUpStatus.PAID) {
+      const creditedCredits = topUp.sepay?.creditedCredits ?? topUp.amountCredits;
+      return { type: 'PAID', topUpId: id, creditedCredits, balanceAfter: null };
+    }
+    if (topUp?.status === TopUpStatus.EXPIRED) return { type: 'EXPIRED', topUpId: id };
+    return null;
+  }
+
+  /**
+   * FR-TOP-08: an accountant takes cash at the office and credits it straight to the wallet
+   * (TOPUP_CASH, CASH_OFFICE → student). The receipt number is the ledger posting's reference.
+   */
+  async cash(actorId: string, dto: CashTopUpDto): Promise<CashTopUpReceipt> {
+    const student = ensureFound(
+      await this.prisma.student.findUnique({
+        where: { id: dto.studentId },
+        select: { fullName: true, active: true },
+      }),
+      'Student',
+    );
+    if (!student.active) throw ruleViolation('WALLET_INACTIVE', 'Student is deactivated');
+    const actor = await this.prisma.user.findUniqueOrThrow({
+      where: { id: actorId },
+      select: { fullName: true },
+    });
+    const note = dto.note || null;
+
+    // Receipt numbers are random; a collision hits the ledger's unique reference, so retry.
+    for (let attempt = 0; ; attempt++) {
+      const receiptNumber = `PT${paymentCode().slice(2)}`;
+      try {
+        const { balanceAfter } = await this.prisma.$transaction((tx) =>
+          this.wallets.credit(tx, {
+            studentId: dto.studentId,
+            amountCredits: dto.amountCredits,
+            type: LedgerType.TOPUP_CASH,
+            refType: 'TOP_UP',
+            refId: receiptNumber,
+            actorId,
+            ...(note && { note }),
+          }),
+        );
+        await this.notifyCash(dto.studentId, dto.amountCredits, balanceAfter);
+        return {
+          receiptNumber,
+          studentId: dto.studentId,
+          studentName: student.fullName,
+          amountCredits: dto.amountCredits,
+          balanceAfter,
+          note,
+          createdByName: actor.fullName,
+          createdAt: new Date().toISOString(),
+        };
+      } catch (err) {
+        if (!isUniqueViolation(err) || attempt >= 4) throw err;
+      }
+    }
+  }
+
+  private async notifyCash(studentId: string, amountCredits: number, balanceAfter: number) {
+    try {
+      await this.notifications.topUpPaid({
+        studentId,
+        amountCredits,
+        balanceAfter,
+        detailText: 'Nạp tiền mặt tại văn phòng nhà trường.',
+      });
+    } catch (err) {
+      // The credits are committed; a failed alert must not turn the receipt into an error.
+      console.error('[topups] cash top-up notification failed', err);
+    }
+  }
+
   /** UC-04: only a PENDING top-up can be cancelled; a transfer for it then stays unmatched. */
   async cancel(parentId: string, id: string): Promise<TopUp> {
     const topUp = ensureFound(await this.prisma.topUp.findUnique({ where: { id } }), 'Top-up');
@@ -120,4 +228,9 @@ function toTopUp(topUp: TopUpRow): TopUp {
   };
 }
 
-export const topupsService = new TopupsService(prisma, paymentProvider);
+export const topupsService = new TopupsService(
+  prisma,
+  paymentProvider,
+  walletService,
+  notificationsService,
+);

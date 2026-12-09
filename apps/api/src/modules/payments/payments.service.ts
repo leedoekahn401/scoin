@@ -1,9 +1,16 @@
 import { LedgerType, Prisma, SepayTxStatus, TopUpStatus, type PrismaClient } from '@prisma/client';
-import { PAYMENT_CODE_PATTERN, type SepayTransaction } from '@schoolcoin/types';
+import { PAYMENT_CODE_PATTERN, type Paginated, type SepayTransaction } from '@schoolcoin/types';
+import { dateRange, paginate } from '../../common/http/query';
 import { creditsToVnd, vndToCredits } from '../../common/utils/money';
 import { prisma } from '../../prisma';
+import {
+  notificationsService,
+  type NotificationsService,
+} from '../notifications/notifications.service';
+import type { ListSepayTransactionsQuery } from '../sepay/dto/list-sepay-transactions.dto';
 import { walletService, type WalletService } from '../wallet/wallet.service';
 import { mockPaymentProvider } from './mock-payment.provider';
+import { emitTopUpEvent } from './payment-events';
 import type { IncomingTransfer, PaymentProvider } from './payment-provider';
 
 /** The active payment add-in. Mock until SePay is wired (ADR 0007). */
@@ -24,9 +31,16 @@ interface LockedTopUp {
   creditRequestId: string | null;
 }
 
+interface Settled {
+  topUpId: string;
+  studentId: string;
+  credits: number;
+  balanceAfter: number | null;
+}
+
 /** Payment code in the transfer content, e.g. "CHUYEN TIEN SC12345678" (FR-TOP-04). */
-function findPaymentCode(content: string): string | null {
-  const code = content.toUpperCase().match(/SC\d{8}/)?.[0];
+function findPaymentCode(text: string): string | null {
+  const code = text.toUpperCase().match(/SC\d{8}/)?.[0];
   return code && PAYMENT_CODE_PATTERN.test(code) ? code : null;
 }
 
@@ -35,6 +49,7 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly wallets: WalletService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -44,15 +59,28 @@ export class PaymentsService {
    * Anything else stays UNMATCHED for an accountant (FR-TOP-06).
    */
   async receiveTransfer(transfer: IncomingTransfer): Promise<SepayTransaction> {
+    let settled: Settled | null = null;
     try {
-      await this.prisma.$transaction(async (tx) => {
+      settled = await this.prisma.$transaction(async (tx): Promise<Settled | null> => {
         const seen = await tx.sepayTransaction.findUnique({
           where: { id: transfer.id },
           select: { id: true },
         });
-        if (seen) return;
+        if (seen) return null;
 
-        const code = findPaymentCode(transfer.content);
+        if (transfer.direction === 'out') {
+          await tx.sepayTransaction.create({
+            data: {
+              ...this.transferRow(transfer, null),
+              transferType: 'out',
+              status: SepayTxStatus.IGNORED,
+              resolutionNote: 'Outgoing transfer',
+            },
+          });
+          return null;
+        }
+
+        const code = findPaymentCode(`${transfer.code ?? ''} ${transfer.content}`);
         // Lock the top-up so two transfers with the same code cannot both pay it.
         const [topUp] = code
           ? await tx.$queryRaw<LockedTopUp[]>`
@@ -65,16 +93,8 @@ export class PaymentsService {
 
         await tx.sepayTransaction.create({
           data: {
-            id: transfer.id,
-            gateway: transfer.gateway,
-            transactionDate: transfer.receivedAt,
-            accountNumber: transfer.accountNumber,
-            code,
-            content: transfer.content,
+            ...this.transferRow(transfer, code),
             transferType: 'in',
-            transferAmountVnd: transfer.amountVnd,
-            referenceCode: transfer.referenceCode ?? null,
-            rawPayload: transfer.rawPayload,
             status: settles ? SepayTxStatus.MATCHED : SepayTxStatus.UNMATCHED,
             ...(settles && {
               topUpId: topUp.id,
@@ -83,17 +103,18 @@ export class PaymentsService {
             }),
           },
         });
-        if (!settles) return;
+        if (!settles) return null;
 
+        let balanceAfter: number | null = null;
         if (credits > 0) {
-          await this.wallets.credit(tx, {
+          ({ balanceAfter } = await this.wallets.credit(tx, {
             studentId: topUp.studentId,
             amountCredits: credits,
             type: LedgerType.TOPUP_SEPAY,
             refType: 'TOP_UP',
             refId: topUp.id,
             note: transfer.content,
-          });
+          }));
         }
         await tx.topUp.update({
           where: { id: topUp.id },
@@ -109,6 +130,7 @@ export class PaymentsService {
             data: { status: 'PAID' },
           });
         }
+        return { topUpId: topUp.id, studentId: topUp.studentId, credits, balanceAfter };
       });
     } catch (err) {
       // The same transfer arrived twice at once; the other request recorded it.
@@ -116,11 +138,65 @@ export class PaymentsService {
       if (!duplicate) throw err;
     }
 
+    if (settled) await this.announcePaid(settled);
+
     const row = await this.prisma.sepayTransaction.findUniqueOrThrow({
       where: { id: transfer.id },
       include: transferInclude,
     });
     return toTransfer(row);
+  }
+
+  /** FR-TOP-06: incoming transfers, newest first; accountants filter on UNMATCHED. */
+  async list(query: ListSepayTransactionsQuery): Promise<Paginated<SepayTransaction>> {
+    const where = {
+      transferType: 'in',
+      status: query.status,
+      transactionDate: dateRange(query),
+    } satisfies Prisma.SepayTransactionWhereInput;
+    return paginate(
+      query,
+      async (page) =>
+        (
+          await this.prisma.sepayTransaction.findMany({
+            where,
+            orderBy: { transactionDate: 'desc' },
+            include: transferInclude,
+            ...page,
+          })
+        ).map(toTransfer),
+      () => this.prisma.sepayTransaction.count({ where }),
+    );
+  }
+
+  /** FR-TOP-05, FR-NOT-03: after the commit, tell the open SSE streams and the parents. */
+  private async announcePaid({ topUpId, studentId, credits, balanceAfter }: Settled) {
+    emitTopUpEvent({ type: 'PAID', topUpId, creditedCredits: credits, balanceAfter });
+    try {
+      await this.notifications.topUpPaid({
+        studentId,
+        topUpId,
+        amountCredits: credits,
+        ...(balanceAfter !== null && { balanceAfter }),
+      });
+    } catch (err) {
+      // The credits are committed; a failed alert must not make the provider resend the transfer.
+      console.error('[payments] top-up paid notification failed', err);
+    }
+  }
+
+  private transferRow(transfer: IncomingTransfer, code: string | null) {
+    return {
+      id: transfer.id,
+      gateway: transfer.gateway,
+      transactionDate: transfer.receivedAt,
+      accountNumber: transfer.accountNumber,
+      code,
+      content: transfer.content,
+      transferAmountVnd: transfer.amountVnd,
+      referenceCode: transfer.referenceCode ?? null,
+      rawPayload: transfer.rawPayload,
+    };
   }
 }
 
@@ -150,4 +226,4 @@ function toTransfer(row: TransferRow): SepayTransaction {
   };
 }
 
-export const paymentsService = new PaymentsService(prisma, walletService);
+export const paymentsService = new PaymentsService(prisma, walletService, notificationsService);
