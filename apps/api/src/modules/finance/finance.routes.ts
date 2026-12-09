@@ -1,9 +1,12 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
+import { currentUser } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { notImplemented } from '../../common/utils/todo';
+import { createRefundSchema } from './dto/create-refund.dto';
+import { financeService } from './finance.service';
 
-/** BE-3 — FR-RFD-01, adjustments (BR-10) */
+/** BE-1 — FR-RFD-01; adjustments (BR-10) */
 export const financeRouter = Router();
 const tag = 'admin: finance';
 const roles = PERMISSIONS.FINANCE;
@@ -16,7 +19,17 @@ route(financeRouter, {
   tag,
   roles,
   audit: { action: 'REFUND_CREATED', entity: 'Refund' },
-  handler: () => notImplemented('FR-RFD-01'),
+  body: createRefundSchema,
+  handler: (req) => financeService.refund(currentUser(req).id, req.body),
+});
+
+route(financeRouter, {
+  method: 'get',
+  path: '/admin/refunds',
+  name: 'refunds',
+  tag,
+  roles,
+  handler: () => financeService.listRefunds(),
 });
 
 /** {studentId, amountCredits (±), reason} */

@@ -59,6 +59,7 @@ const MATRIX: Record<string, Permission> = {
   'POST /api/v1/admin/topups/cash': 'FINANCE',
   'GET /api/v1/admin/topups/review': 'FINANCE',
   'POST /api/v1/admin/refunds': 'FINANCE',
+  'GET /api/v1/admin/refunds': 'FINANCE',
   'POST /api/v1/admin/adjustments': 'FINANCE',
   'GET /api/v1/admin/sepay-transactions': 'FINANCE',
   'POST /api/v1/admin/sepay-transactions/{id}/assign': 'FINANCE',

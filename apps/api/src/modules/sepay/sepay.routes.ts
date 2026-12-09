@@ -1,11 +1,11 @@
 import { PERMISSIONS, RULES } from '@schoolcoin/types';
 import { Router } from 'express';
 import { sepayApiKey } from '../../common/http/guards';
-import { parsedQuery } from '../../common/http/request';
+import { currentUser, param, parsedQuery } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
 import { paymentsService } from '../payments/payments.service';
 import { listSepayTransactionsQuery } from './dto/list-sepay-transactions.dto';
+import { assignPaymentSchema, ignorePaymentSchema } from './dto/resolve-payment.dto';
 import { sepayWebhookSchema } from './dto/sepay-webhook.dto';
 import { sepayService } from './sepay.service';
 
@@ -52,7 +52,8 @@ route(sepayRouter, {
   roles,
   audit: { action: 'SEPAY_TX_ASSIGNED', entity: 'SepayTransaction' },
   status: 200,
-  handler: () => notImplemented('FR-TOP-07'),
+  body: assignPaymentSchema,
+  handler: (req) => paymentsService.assign(currentUser(req).id, param(req), req.body),
 });
 
 /** {reason} */
@@ -64,5 +65,6 @@ route(sepayRouter, {
   roles,
   audit: { action: 'SEPAY_TX_IGNORED', entity: 'SepayTransaction' },
   status: 200,
-  handler: () => notImplemented('FR-TOP-07'),
+  body: ignorePaymentSchema,
+  handler: (req) => paymentsService.ignore(currentUser(req).id, param(req), req.body),
 });

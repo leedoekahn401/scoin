@@ -299,7 +299,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: operations['admin_finance_refunds'];
     put?: never;
     post: operations['admin_finance_refund'];
     delete?: never;
@@ -1132,6 +1132,13 @@ export interface components {
     LinkParentDto: {
       parentId: string;
     };
+    CreateRefundDto: {
+      studentId: string;
+      amountCredits: number;
+      /** @enum {string} */
+      method: 'CASH' | 'BANK_TRANSFER';
+      note?: string;
+    };
     KioskIdentifyDto: {
       /** @description Scanned card code */
       cardCode: string;
@@ -1197,6 +1204,13 @@ export interface components {
     };
     DeclineRequestDto: {
       reason?: string;
+    };
+    AssignPaymentDto: {
+      studentId: string;
+      note?: string;
+    };
+    IgnorePaymentDto: {
+      reason: string;
     };
     UpdateSettingsDto: {
       pinThresholdCredits: number;
@@ -1647,7 +1661,7 @@ export interface operations {
       };
     };
   };
-  admin_finance_refund: {
+  admin_finance_refunds: {
     parameters: {
       query?: never;
       header?: never;
@@ -1655,6 +1669,27 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  admin_finance_refund: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateRefundDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -2367,7 +2402,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AssignPaymentDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -2386,7 +2425,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IgnorePaymentDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
