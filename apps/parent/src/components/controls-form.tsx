@@ -138,18 +138,20 @@ export function ControlsForm({ child }: { child: ChildDetail }) {
                 onChange={setDailyOn}
                 label="Bật giới hạn chi tiêu mỗi ngày"
               />
-              <Input
-                {...props}
-                id={id}
-                type="number"
-                inputMode="numeric"
-                min={DAILY_LIMIT_MIN}
-                max={DAILY_LIMIT_MAX}
-                suffix="xu"
-                value={dailyValue}
-                disabled={!dailyOn}
-                onChange={(event) => setDailyValue(event.target.value)}
-              />
+              <div className="min-w-0 flex-1">
+                <Input
+                  {...props}
+                  id={id}
+                  type="number"
+                  inputMode="numeric"
+                  min={DAILY_LIMIT_MIN}
+                  max={DAILY_LIMIT_MAX}
+                  suffix="xu"
+                  value={dailyValue}
+                  disabled={!dailyOn}
+                  onChange={(event) => setDailyValue(event.target.value)}
+                />
+              </div>
             </div>
           )}
         </Field>
@@ -162,18 +164,20 @@ export function ControlsForm({ child }: { child: ChildDetail }) {
           {({ id, ...props }) => (
             <div className="flex items-center gap-2">
               <Switch checked={lowOn} onChange={setLowOn} label="Bật cảnh báo số dư thấp" />
-              <Input
-                {...props}
-                id={id}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={10_000}
-                suffix="xu"
-                value={lowValue}
-                disabled={!lowOn}
-                onChange={(event) => setLowValue(event.target.value)}
-              />
+              <div className="min-w-0 flex-1">
+                <Input
+                  {...props}
+                  id={id}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={10_000}
+                  suffix="xu"
+                  value={lowValue}
+                  disabled={!lowOn}
+                  onChange={(event) => setLowValue(event.target.value)}
+                />
+              </div>
             </div>
           )}
         </Field>

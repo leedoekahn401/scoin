@@ -33,29 +33,37 @@ export function Modal({
   footer?: ReactNode;
 }) {
   const cardRef = useRef<HTMLElement>(null);
+  // Callers usually pass an inline `onClose`, which is a new function on every render. Reading
+  // it through a ref keeps the effect below tied to `open` alone; otherwise any re-render of
+  // the page behind (a background refetch, a keystroke) would pull focus back to the first field.
+  const onCloseRef = useRef(onClose);
+  const closeDisabledRef = useRef(closeDisabled);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    closeDisabledRef.current = closeDisabled;
+  });
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !closeDisabled) onClose();
+      if (e.key === 'Escape' && !closeDisabledRef.current) onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     const { body } = document;
     const previous = body.style.overflow;
     body.style.overflow = 'hidden';
-    // Move focus into the dialog so keyboard users land inside it.
-    const t = window.setTimeout(() => {
-      const target = cardRef.current?.querySelector<HTMLElement>(
+    // Move focus into the dialog once, as it opens, so keyboard users land inside it. Doing it
+    // here and not on a timer means focus never moves after the user has started typing.
+    cardRef.current
+      ?.querySelector<HTMLElement>(
         '[data-autofocus], input:not([type=hidden]), textarea, select, button[data-primary]',
-      );
-      target?.focus();
-    }, 30);
+      )
+      ?.focus();
     return () => {
       window.removeEventListener('keydown', onKey);
       body.style.overflow = previous;
-      window.clearTimeout(t);
     };
-  }, [open, onClose, closeDisabled]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 

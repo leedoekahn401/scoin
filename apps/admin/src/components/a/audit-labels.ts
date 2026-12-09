@@ -65,6 +65,29 @@ export function auditActionLabel(action: string): string | null {
   return ACTION_LABELS[action] ?? null;
 }
 
+/** Vietnamese names for the record types an audit entry can point at. */
+const ENTITY_LABELS: Record<string, string> = {
+  Adjustment: 'Điều chỉnh',
+  Card: 'Thẻ',
+  KioskDevice: 'Thiết bị kiosk',
+  LedgerEntry: 'Bút toán ví',
+  MenuCategory: 'Danh mục',
+  MenuItem: 'Món',
+  Order: 'Đơn hàng',
+  Refund: 'Hoàn tiền',
+  SepayTransaction: 'Giao dịch chuyển khoản',
+  Setting: 'Cài đặt',
+  Settings: 'Cài đặt',
+  Student: 'Học sinh',
+  TopUp: 'Lượt nạp',
+  User: 'Tài khoản',
+  Wallet: 'Ví',
+};
+
+export function auditEntityLabel(entity: string): string {
+  return ENTITY_LABELS[entity] ?? entity;
+}
+
 export interface ChangeEntry {
   key: string;
   from: string;

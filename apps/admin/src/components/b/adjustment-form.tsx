@@ -64,13 +64,20 @@ export function AdjustmentForm({ initialStudentId }: { initialStudentId?: string
         amountCredits: values.direction === 'credit' ? values.amountCredits : -values.amountCredits,
         reason: values.reason,
       }),
-    onSuccess: () => {
+    onSuccess: (created) => {
       toast.success('Đã điều chỉnh số dư');
       setInlineError(null);
+      // Keep the selected student's balance in step with the adjustment just saved.
+      setStudent((current) =>
+        current && current.id === created.studentId
+          ? { ...current, balanceCredits: current.balanceCredits + created.amountCredits }
+          : current,
+      );
       setValue('amountCredits', 0);
       setValue('reason', '');
       void queryClient.invalidateQueries({ queryKey: queryKeys.adjustments });
       void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDetailAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.balances });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     },
@@ -93,6 +100,7 @@ export function AdjustmentForm({ initialStudentId }: { initialStudentId?: string
           adjust.mutate(values);
         })}
         className="flex flex-col gap-5 px-5 py-5"
+        noValidate
       >
         <Controller
           control={control}

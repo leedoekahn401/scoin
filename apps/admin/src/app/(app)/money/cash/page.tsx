@@ -80,6 +80,7 @@ function CashTopUpScreen() {
       setReceipt(result);
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDetailAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.balances });
     },
     onError: (err) => toast.error(errorMessage(err)),
@@ -176,7 +177,7 @@ function CashTopUpScreen() {
                     {() => (
                       <AmountPicker
                         presets={[50, 100, 200, 500]}
-                        value={typeof field.value === 'number' ? field.value : null}
+                        value={field.value > 0 ? field.value : null}
                         onChange={(next) => field.onChange(next ?? 0)}
                         min={1}
                         max={100_000}

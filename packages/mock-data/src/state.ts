@@ -64,6 +64,19 @@ export interface SessionRecord {
   createdAt: string;
 }
 
+/**
+ * A password link the API would email: the first-time setup link sent when the school creates
+ * a parent account (FR-FAM-01, 12 hours) or a forgotten-password link (FR-AUTH-03, 30 minutes).
+ */
+export interface PasswordResetRecord {
+  token: string;
+  userId: string;
+  purpose: 'SETUP' | 'RESET';
+  expiresAt: string;
+  usedAt: string | null;
+  createdAt: string;
+}
+
 export interface DbState {
   version: number;
   seq: number;
@@ -89,7 +102,8 @@ export interface DbState {
   auditLogs: AuditLog[];
   settings: Settings;
   sessions: SessionRecord[];
+  passwordResets: PasswordResetRecord[];
 }
 
 /** Bump when the seed shape changes so persisted demo state is discarded. */
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;

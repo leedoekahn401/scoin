@@ -1,5 +1,6 @@
 'use client';
 
+import { isApiError } from '@schoolcoin/api-client';
 import { isWrongAppError, useSession } from '@schoolcoin/api-client/react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
@@ -49,7 +50,8 @@ export function LoginScreen({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  async function submit(id: string, pw: string) {
+  /** `fromDemo`: the demo shortcut, which always sends the seeded password. */
+  async function submit(id: string, pw: string, fromDemo = false) {
     const errors = {
       identifier: id.trim() ? undefined : `Nhập ${identifierLabel.toLowerCase()}`,
       password: pw ? undefined : 'Nhập mật khẩu',
@@ -61,7 +63,14 @@ export function LoginScreen({
     try {
       await signIn(id.trim(), pw);
     } catch (err) {
-      setError(isWrongAppError(err) ? wrongAppMessage : errorMessage(err));
+      if (fromDemo && isApiError(err, 'INVALID_CREDENTIALS')) {
+        // The account's password was changed (account page or reset link), so the seeded
+        // password no longer works. Keep the email and ask for the new password instead.
+        setPassword('');
+        setError('Tài khoản demo này đã đổi mật khẩu. Nhập mật khẩu mới để đăng nhập.');
+      } else {
+        setError(isWrongAppError(err) ? wrongAppMessage : errorMessage(err));
+      }
       setSubmitting(false);
     }
   }
@@ -87,7 +96,7 @@ export function LoginScreen({
               onPick={(a) => {
                 setIdentifier(a.identifier);
                 setPassword(a.password);
-                void submit(a.identifier, a.password);
+                void submit(a.identifier, a.password, true);
               }}
             />
           ) : undefined

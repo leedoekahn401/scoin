@@ -65,13 +65,20 @@ export function RefundForm({ initialStudentId }: { initialStudentId?: string }) 
 
   const refund = useMutation({
     mutationFn: (values: FormValues) => api.admin.createRefund(values),
-    onSuccess: () => {
+    onSuccess: (created) => {
       toast.success('Đã ghi nhận hoàn tiền');
       setPending(null);
+      // Keep the selected student's balance in step, so the next refund is capped correctly.
+      setStudent((current) =>
+        current && current.id === created.studentId
+          ? { ...current, balanceCredits: current.balanceCredits - created.amountCredits }
+          : current,
+      );
       setValue('amountCredits', 0);
       setValue('note', '');
       void queryClient.invalidateQueries({ queryKey: queryKeys.refunds });
       void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDetailAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.balances });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     },
@@ -98,6 +105,7 @@ export function RefundForm({ initialStudentId }: { initialStudentId?: string }) 
             setPending(values);
           })}
           className="flex flex-col gap-5 px-5 py-5"
+          noValidate
         >
           <Controller
             control={control}
@@ -125,18 +133,22 @@ export function RefundForm({ initialStudentId }: { initialStudentId?: string }) 
                 {(props) => (
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-2">
-                      <Input
-                        {...props}
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={balance || undefined}
-                        suffix="xu"
-                        value={field.value || ''}
-                        onChange={(event) =>
-                          field.onChange(event.target.value === '' ? 0 : Number(event.target.value))
-                        }
-                      />
+                      <div className="min-w-0 flex-1">
+                        <Input
+                          {...props}
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={balance || undefined}
+                          suffix="xu"
+                          value={field.value || ''}
+                          onChange={(event) =>
+                            field.onChange(
+                              event.target.value === '' ? 0 : Number(event.target.value),
+                            )
+                          }
+                        />
+                      </div>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -208,8 +220,8 @@ export function RefundForm({ initialStudentId }: { initialStudentId?: string }) 
         description={
           pending ? (
             <span className="tabular">
-              Hoàn {formatCreditsWithVnd(pending.amountCredits)} bằng{' '}
-              {REFUND_METHOD[pending.method]}.
+              Hoàn {formatCreditsWithVnd(pending.amountCredits)}
+              {student ? ` cho ${student.fullName}` : ''} bằng {REFUND_METHOD[pending.method]}.
             </span>
           ) : undefined
         }

@@ -339,6 +339,83 @@ ok(
   'audit log records parent.create and family.link and supports grouped prefix filtering',
 );
 
+console.log('Password setup and recovery (FR-AUTH-02, FR-AUTH-03)');
+const setupLink = engine.demoPasswordLink('ha.pham.test@gmail.com');
+ok(
+  setupLink?.purpose === 'SETUP' && setupLink.app === 'parent' && setupLink.token.length === 43,
+  'a new parent account gets a single-use setup link',
+);
+expectCode(
+  () => engine.login({ identifier: 'ha.pham.test@gmail.com', password: 'demo1234' }),
+  'INVALID_CREDENTIALS',
+  'new parent cannot sign in before setting a password',
+);
+expectCode(
+  () => engine.resetPassword({ token: setupLink!.token, password: 'short' }),
+  'VALIDATION_FAILED',
+  'password under 8 characters rejected',
+);
+engine.resetPassword({ token: setupLink!.token, password: 'matkhau-moi-1' });
+ok(
+  engine.login({ identifier: 'ha.pham.test@gmail.com', password: 'matkhau-moi-1' }).user.id ===
+    newParent.id,
+  'parent signs in with the password set through the setup link',
+);
+expectCode(
+  () => engine.resetPassword({ token: setupLink!.token, password: 'matkhau-moi-2' }),
+  'RESET_TOKEN_INVALID',
+  'a used link cannot be used again',
+);
+engine.forgotPassword({ email: 'khong-ton-tai@gmail.com' });
+ok(
+  engine.demoPasswordLink('khong-ton-tai@gmail.com') === null,
+  'unknown email is accepted silently and gets no link',
+);
+expectCode(
+  () => engine.forgotPassword({ email: 'khong-phai-email' }),
+  'VALIDATION_FAILED',
+  'malformed email rejected',
+);
+const recovering = login('hung.le@gmail.com');
+engine.forgotPassword({ email: 'Hung.Le@gmail.com' });
+const firstLink = engine.demoPasswordLink('hung.le@gmail.com');
+engine.forgotPassword({ email: 'hung.le@gmail.com' });
+const secondLink = engine.demoPasswordLink('hung.le@gmail.com');
+ok(
+  firstLink?.purpose === 'RESET' && secondLink !== null && secondLink.token !== firstLink.token,
+  'forgot password issues a recovery link, matching the email case-insensitively',
+);
+expectCode(
+  () => engine.resetPassword({ token: firstLink!.token, password: 'matkhau-moi-3' }),
+  'RESET_TOKEN_INVALID',
+  'a newer link invalidates the older one',
+);
+const expiring = engine.db.passwordResets.find((r) => r.token === secondLink!.token)!;
+const realExpiry = expiring.expiresAt;
+expiring.expiresAt = new Date(Date.now() - 1000).toISOString();
+expectCode(
+  () => engine.resetPassword({ token: secondLink!.token, password: 'matkhau-moi-3' }),
+  'RESET_TOKEN_INVALID',
+  'an expired link is rejected',
+);
+expiring.expiresAt = realExpiry;
+engine.resetPassword({ token: secondLink!.token, password: 'matkhau-moi-3' });
+expectCode(
+  () => engine.me(recovering),
+  'UNAUTHENTICATED',
+  'resetting the password ends the sessions that were open',
+);
+expectCode(
+  () => engine.login({ identifier: 'hung.le@gmail.com', password: 'demo1234' }),
+  'INVALID_CREDENTIALS',
+  'the old password stops working',
+);
+ok(
+  engine.login({ identifier: 'hung.le@gmail.com', password: 'matkhau-moi-3' }).user.role ===
+    'PARENT',
+  'the new password works',
+);
+
 console.log('Refunds and deactivation (BR-14)');
 expectCode(
   () => engine.updateStudent(admin, minhAnh.id, { active: false }),

@@ -66,6 +66,10 @@ function UnmatchedScreen() {
     onSuccess: () => {
       toast.success('Đã gán khoản chuyển khoản cho học sinh');
       invalidatePayments();
+      // The assignment credits a wallet, so cached balances are out of date.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.studentDetailAll });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.balances });
       setAssigning(null);
     },
     onError: (err) => toast.error(errorMessage(err)),

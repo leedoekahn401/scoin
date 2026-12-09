@@ -7,6 +7,8 @@ export const queryKeys = {
   students: (params: object = {}) => ['admin', 'students', params] as const,
   studentsAll: ['admin', 'students'] as const,
   student: (id: string) => ['admin', 'student', id] as const,
+  /** Every student record and its transactions; invalidate after any wallet change. */
+  studentDetailAll: ['admin', 'student'] as const,
   studentTransactions: (id: string, page: number) =>
     ['admin', 'student', id, 'transactions', page] as const,
   users: (params: object = {}) => ['admin', 'users', params] as const,
