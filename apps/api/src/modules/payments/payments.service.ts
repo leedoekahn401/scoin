@@ -1,5 +1,12 @@
 import { LedgerType, Prisma, SepayTxStatus, TopUpStatus, type PrismaClient } from '@prisma/client';
-import { PAYMENT_CODE_PATTERN, type Paginated, type SepayTransaction } from '@schoolcoin/types';
+import {
+  PAYMENT_CODE_PATTERN,
+  type AssignPaymentDto,
+  type IgnorePaymentDto,
+  type Paginated,
+  type SepayTransaction,
+} from '@schoolcoin/types';
+import { badRequest, conflict, ensureFound, notFound } from '../../common/errors/http-errors';
 import { dateRange, paginate } from '../../common/http/query';
 import { creditsToVnd, vndToCredits } from '../../common/utils/money';
 import { prisma } from '../../prisma';
@@ -18,6 +25,7 @@ export const paymentProvider: PaymentProvider = mockPaymentProvider;
 
 const transferInclude = {
   topUp: { select: { studentId: true, student: { select: { fullName: true } } } },
+  student: { select: { fullName: true } },
   resolvedBy: { select: { fullName: true } },
 } satisfies Prisma.SepayTransactionInclude;
 
@@ -39,6 +47,12 @@ interface Settled {
 }
 
 /** Payment code in the transfer content, e.g. "CHUYEN TIEN SC12345678" (FR-TOP-04). */
+/** SePay transaction ids are integers, not uuids: a malformed one is a 400, not a Prisma 500. */
+function transferId(raw: string): bigint {
+  if (!/^\d{1,19}$/.test(raw)) throw badRequest('Invalid id', { field: 'id' });
+  return BigInt(raw);
+}
+
 function findPaymentCode(text: string): string | null {
   const code = text.toUpperCase().match(/SC\d{8}/)?.[0];
   return code && PAYMENT_CODE_PATTERN.test(code) ? code : null;
@@ -169,18 +183,117 @@ export class PaymentsService {
     );
   }
 
+  /**
+   * FR-TOP-07: an accountant credits an UNMATCHED transfer to a student (⌊VND / 1,000⌋ credits,
+   * TOPUP_SEPAY, BANK → student) and marks it RESOLVED. The row is locked, so it is resolved once.
+   */
+  async assign(actorId: string, rawId: string, dto: AssignPaymentDto): Promise<SepayTransaction> {
+    const id = transferId(rawId);
+    ensureFound(
+      await this.prisma.student.findUnique({ where: { id: dto.studentId }, select: { id: true } }),
+      'Student',
+    );
+    const note = dto.note || null;
+
+    const settled = await this.prisma.$transaction(async (tx) => {
+      const { transferAmountVnd } = await this.lockUnmatched(tx, id);
+      const credits = vndToCredits(transferAmountVnd);
+      let balanceAfter: number | null = null;
+      if (credits > 0) {
+        ({ balanceAfter } = await this.wallets.credit(tx, {
+          studentId: dto.studentId,
+          amountCredits: credits,
+          type: LedgerType.TOPUP_SEPAY,
+          refType: 'SEPAY_TX',
+          refId: String(id),
+          actorId,
+          note: note ?? 'Unmatched transfer assigned',
+        }));
+      }
+      await tx.sepayTransaction.update({
+        where: { id },
+        data: {
+          status: SepayTxStatus.RESOLVED,
+          studentId: dto.studentId,
+          creditedCredits: credits,
+          remainderVnd: transferAmountVnd - creditsToVnd(credits),
+          resolvedById: actorId,
+          resolvedAt: new Date(),
+          resolutionNote: note,
+        },
+      });
+      return { studentId: dto.studentId, credits, balanceAfter };
+    });
+
+    await this.notifyPaid(settled, 'Kế toán đã ghi nhận khoản chuyển khoản của bạn.');
+    return this.getTransfer(id);
+  }
+
+  /** FR-TOP-07: an accountant sets an UNMATCHED transfer aside with a reason; no wallet changes. */
+  async ignore(actorId: string, rawId: string, dto: IgnorePaymentDto): Promise<SepayTransaction> {
+    const id = transferId(rawId);
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockUnmatched(tx, id);
+      await tx.sepayTransaction.update({
+        where: { id },
+        data: {
+          status: SepayTxStatus.IGNORED,
+          resolvedById: actorId,
+          resolvedAt: new Date(),
+          resolutionNote: dto.reason,
+        },
+      });
+    });
+    return this.getTransfer(id);
+  }
+
+  private async lockUnmatched(tx: Prisma.TransactionClient, id: bigint) {
+    const [row] = await tx.$queryRaw<{ status: SepayTxStatus; transferAmountVnd: number }[]>`
+      SELECT status, "transferAmountVnd" FROM sepay_transactions
+      WHERE id = ${id} AND "transferType" = 'in' FOR UPDATE`;
+    if (!row) throw notFound('Payment');
+    if (row.status !== SepayTxStatus.UNMATCHED) {
+      throw conflict('PAYMENT_ALREADY_RESOLVED', 'Payment is already resolved', {
+        status: row.status,
+      });
+    }
+    return row;
+  }
+
+  private async getTransfer(id: bigint): Promise<SepayTransaction> {
+    return toTransfer(
+      await this.prisma.sepayTransaction.findUniqueOrThrow({
+        where: { id },
+        include: transferInclude,
+      }),
+    );
+  }
+
   /** FR-TOP-05, FR-NOT-03: after the commit, tell the open SSE streams and the parents. */
-  private async announcePaid({ topUpId, studentId, credits, balanceAfter }: Settled) {
-    emitTopUpEvent({ type: 'PAID', topUpId, creditedCredits: credits, balanceAfter });
+  private async announcePaid(settled: Settled) {
+    emitTopUpEvent({
+      type: 'PAID',
+      topUpId: settled.topUpId,
+      creditedCredits: settled.credits,
+      balanceAfter: settled.balanceAfter,
+    });
+    await this.notifyPaid(settled);
+  }
+
+  private async notifyPaid(
+    { topUpId, studentId, credits, balanceAfter }: Omit<Settled, 'topUpId'> & { topUpId?: string },
+    detailText?: string,
+  ) {
     try {
       await this.notifications.topUpPaid({
         studentId,
-        topUpId,
         amountCredits: credits,
+        ...(topUpId && { topUpId }),
         ...(balanceAfter !== null && { balanceAfter }),
+        ...(detailText && { detailText }),
       });
     } catch (err) {
-      // The credits are committed; a failed alert must not make the provider resend the transfer.
+      // The credits are committed; a failed alert must not fail the request that moved them.
       console.error('[payments] top-up paid notification failed', err);
     }
   }
@@ -221,8 +334,8 @@ function toTransfer(row: TransferRow): SepayTransaction {
     resolvedByName: row.resolvedBy?.fullName ?? null,
     resolvedAt: row.resolvedAt?.toISOString() ?? null,
     resolutionNote: row.resolutionNote,
-    studentId: row.topUp?.studentId ?? null,
-    studentName: row.topUp?.student.fullName ?? null,
+    studentId: row.topUp?.studentId ?? row.studentId,
+    studentName: row.topUp?.student.fullName ?? row.student?.fullName ?? null,
   };
 }
 

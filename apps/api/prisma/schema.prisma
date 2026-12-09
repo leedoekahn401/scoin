@@ -165,6 +165,7 @@ model Student {
   requests      CreditRequest[]
   refunds       Refund[]
   kioskSessions KioskSession[]
+  sepayAssigned SepayTransaction[]
 
   @@index([className])
   @@map("students")
@@ -298,9 +299,11 @@ model SepayTransaction {
   resolvedById      String?
   resolvedAt        DateTime?
   resolutionNote    String?
+  studentId         String? // set when an accountant assigns an unmatched transfer (FR-TOP-07)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
   topUp             TopUp?        @relation(fields: [topUpId], references: [id])
+  student           Student?      @relation(fields: [studentId], references: [id])
   resolvedBy        User?         @relation("sepayResolvedBy", fields: [resolvedById], references: [id])
 
   @@index([status, transactionDate])

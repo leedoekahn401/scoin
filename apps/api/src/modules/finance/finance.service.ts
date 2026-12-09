@@ -1,9 +1,88 @@
-import type { PrismaClient } from '@prisma/client';
+import { LedgerType, type Prisma, type PrismaClient } from '@prisma/client';
+import { RefundMethod, type CreateRefundDto, type Refund } from '@schoolcoin/types';
+import { ensureFound } from '../../common/errors/http-errors';
 import { prisma } from '../../prisma';
+import { walletService, type WalletService } from '../wallet/wallet.service';
 
-/** BE-3 — refunds, adjustments, reconciliation. */
+/** shortcut: newest refunds only, no paging; switch the contract to Paginated once lists grow. */
+const REFUND_LIST_LIMIT = 100;
+
+const refundInclude = {
+  student: { select: { fullName: true } },
+  createdBy: { select: { fullName: true } },
+} satisfies Prisma.RefundInclude;
+
+type RefundRow = Prisma.RefundGetPayload<{ include: typeof refundInclude }>;
+
+/** BE-1 — refunds (FR-RFD-01); adjustments (BR-10) are still to do. */
 export class FinanceService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly wallets: WalletService,
+  ) {}
+
+  /**
+   * FR-RFD-01: debits some or all of a balance (REFUND, never below 0: REFUND_EXCEEDS_BALANCE).
+   * The payout happens outside the system: cash leaves the office, a bank transfer leaves the bank.
+   * Deactivated students can be refunded too: BR-14 asks for it before deactivation.
+   */
+  async refund(actorId: string, dto: CreateRefundDto): Promise<Refund> {
+    ensureFound(
+      await this.prisma.student.findUnique({ where: { id: dto.studentId }, select: { id: true } }),
+      'Student',
+    );
+    const note = dto.note || null;
+
+    const refund = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.refund.create({
+        data: {
+          studentId: dto.studentId,
+          amountCredits: dto.amountCredits,
+          method: dto.method,
+          note,
+          createdById: actorId,
+        },
+        include: refundInclude,
+      });
+      await this.wallets.debit(tx, {
+        studentId: dto.studentId,
+        amountCredits: dto.amountCredits,
+        type: LedgerType.REFUND,
+        refType: 'REFUND',
+        refId: row.id,
+        actorId,
+        ...(note && { note }),
+        counterparty: dto.method === RefundMethod.BANK_TRANSFER ? 'BANK' : 'CASH_OFFICE',
+      });
+      return row;
+    });
+    return toRefund(refund);
+  }
+
+  /** The latest refunds, newest first. */
+  async listRefunds(): Promise<Refund[]> {
+    const rows = await this.prisma.refund.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: REFUND_LIST_LIMIT,
+      include: refundInclude,
+    });
+    return rows.map(toRefund);
+  }
 }
 
-export const financeService = new FinanceService(prisma);
+function toRefund(row: RefundRow): Refund {
+  return {
+    id: row.id,
+    studentId: row.studentId,
+    studentName: row.student.fullName,
+    amountCredits: row.amountCredits,
+    method:
+      row.method === RefundMethod.BANK_TRANSFER ? RefundMethod.BANK_TRANSFER : RefundMethod.CASH,
+    note: row.note,
+    createdById: row.createdById,
+    createdByName: row.createdBy.fullName,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export const financeService = new FinanceService(prisma, walletService);
