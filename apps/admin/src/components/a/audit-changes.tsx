@@ -4,7 +4,7 @@ import type { AuditLog } from '@schoolcoin/types';
 import { TD, TR, formatDateTime } from '@schoolcoin/ui';
 import { useState } from 'react';
 
-import { auditActionLabel, changedEntries } from './audit-labels';
+import { auditActionLabel, auditEntityLabel, changedEntries } from './audit-labels';
 
 export function AuditChanges({ log }: { log: AuditLog }) {
   const [open, setOpen] = useState(false);
@@ -26,7 +26,7 @@ export function AuditChanges({ log }: { log: AuditLog }) {
           )}
         </TD>
         <TD>
-          <span className="block text-sm text-ink-fg">{log.entity}</span>
+          <span className="block text-sm text-ink-fg">{auditEntityLabel(log.entity)}</span>
           <span className="block font-mono text-xs text-ink-muted">{log.entityId}</span>
         </TD>
         <TD>

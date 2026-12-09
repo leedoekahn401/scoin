@@ -1,6 +1,6 @@
 import { ErrorCode, TopUpStatus, type ApiErrorBody, type TopUpEvent } from '@schoolcoin/types';
 
-import type { SchoolCoinApi } from '../contract';
+import type { DemoPasswordLink, SchoolCoinApi } from '../contract';
 import { ApiError } from '../errors';
 import { TokenStore } from '../tokens';
 
@@ -367,6 +367,19 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
     dev: {
       simulateTransfer: (input) => post('/dev/simulate-transfer', input),
       demoCards: () => get('/dev/demo-cards'),
+      passwordLink: async (email) => {
+        try {
+          return (
+            (await request<DemoPasswordLink | undefined>('GET', '/dev/password-link', {
+              query: { email },
+              noRefresh: true,
+            })) ?? null
+          );
+        } catch {
+          // The Express API has no such route: it emails the link for real.
+          return null;
+        }
+      },
       reset: () => post('/dev/reset'),
     },
   };

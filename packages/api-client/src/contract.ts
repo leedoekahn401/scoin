@@ -101,6 +101,16 @@ export interface PublicSettings {
   topUpExpiryMinutes: number;
 }
 
+/** A password link the API would have emailed, read back by the demo tools. */
+export interface DemoPasswordLink {
+  token: string;
+  /** SETUP = first sign-in link for a new parent account; RESET = forgotten password. */
+  purpose: 'SETUP' | 'RESET';
+  expiresAt: string;
+  /** Which app's `/reset-password` page the email points at. */
+  app: 'parent' | 'admin';
+}
+
 export interface NotificationList {
   items: Notification[];
   unreadCount: number;
@@ -319,6 +329,12 @@ export interface DevApi {
   simulateTransfer(input: { amountVnd: number; content: string }): Promise<SepayTransaction>;
   /** Card codes of seeded students, for the POS/kiosk scan simulator. */
   demoCards(): Promise<{ cardCode: string; fullName: string; className: string; pin: string }[]>;
+  /**
+   * The newest unused password link for an address, standing in for the email inbox. Null
+   * when there is none, or when the backend has no such route (the Express API sends real
+   * email: read it in Mailpit).
+   */
+  passwordLink(email: string): Promise<DemoPasswordLink | null>;
   /** Wipe and reseed. */
   reset(): Promise<void>;
 }

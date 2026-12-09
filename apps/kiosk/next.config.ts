@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
     '@schoolcoin/mock-data',
   ],
   poweredByHeader: false,
+  // The dev badge sits on top of the bottom navigation and the sidebar footer.
+  devIndicators: false,
 };
 
 export default nextConfig;

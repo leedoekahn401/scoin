@@ -10,6 +10,7 @@ import {
   REQUESTS_PER_DAY,
   REQUEST_EXPIRY_DAYS,
   REQUEST_NOTE_MAX,
+  RULES,
   RequestStatus,
   Role,
   SepayTxStatus,
@@ -53,6 +54,7 @@ import {
   type CreditRequest,
   type DashboardReport,
   type DeclineRequestDto,
+  type ForgotPasswordDto,
   type IgnorePaymentDto,
   type ImportStudentsResult,
   type KioskCreateRequestDto,
@@ -82,6 +84,7 @@ import {
   type Refund,
   type ReportRangeQuery,
   type RequestsQuery,
+  type ResetPasswordDto,
   type SalesReport,
   type SepayTransaction,
   type SepayTransactionsQuery,
@@ -112,11 +115,12 @@ import {
   createSeed,
   demoCardsOf,
   type DbState,
+  type PasswordResetRecord,
   type StudentRecord,
   type UserRecord,
 } from '@schoolcoin/mock-data';
 
-import type { NotificationList, PublicSettings } from '../contract';
+import type { DemoPasswordLink, NotificationList, PublicSettings } from '../contract';
 import { fail } from '../errors';
 
 /** Who is calling. The engine enforces the permission matrix itself (NFR-SEC-04). */
@@ -179,6 +183,17 @@ function requireInt(value: unknown, field: string, min: number, max: number): nu
     });
   }
   return value;
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** 32 random bytes as base64url: the same 43-character shape the Express API issues. */
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 
 function requireText(value: unknown, field: string, max = 200): string {
@@ -687,11 +702,73 @@ export class MockEngine {
     return invite;
   }
 
-  forgotPassword() {
-    // The real API emails a 30-minute link (FR-AUTH-03); the mock just accepts.
+  /** Store the link the Express API would email. Older unused links for the user stop working. */
+  private issuePasswordLink(user: UserRecord, purpose: PasswordResetRecord['purpose']) {
+    const minutes =
+      purpose === 'SETUP' ? RULES.PASSWORD_SETUP_HOURS * 60 : RULES.PASSWORD_RESET_MINUTES;
+    const createdAt = iso();
+    for (const record of this.db.passwordResets) {
+      if (record.userId === user.id && !record.usedAt) record.usedAt = createdAt;
+    }
+    this.db.passwordResets.push({
+      token: randomToken(),
+      userId: user.id,
+      purpose,
+      expiresAt: new Date(Date.now() + minutes * 60_000).toISOString(),
+      usedAt: null,
+      createdAt,
+    });
   }
 
-  resetPassword() {}
+  /**
+   * FR-AUTH-03. Always succeeds for a well-formed address, so the response does not reveal
+   * whether an account exists. The mock sends no email: the demo reads the link back through
+   * `demoPasswordLink`.
+   */
+  forgotPassword(dto: ForgotPasswordDto) {
+    const email = typeof dto?.email === 'string' ? dto.email.trim().toLowerCase() : '';
+    if (!EMAIL_PATTERN.test(email)) {
+      fail(ErrorCode.VALIDATION_FAILED, 'Invalid email', { field: 'email' });
+    }
+    const user = this.db.users.find(
+      (u) => u.email?.toLowerCase() === email && u.status === UserStatus.ACTIVE,
+    );
+    if (!user) return;
+    this.issuePasswordLink(user, 'RESET');
+    this.commit(null);
+  }
+
+  /** Accepts a 12-hour setup token or a 30-minute recovery token, once (SRS B7). */
+  resetPassword(dto: ResetPasswordDto) {
+    const token = typeof dto?.token === 'string' ? dto.token : '';
+    const password = typeof dto?.password === 'string' ? dto.password : '';
+    if (password.length < 8 || password.length > 128) {
+      fail(ErrorCode.VALIDATION_FAILED, 'Password must be 8-128 characters', {
+        field: 'password',
+      });
+    }
+    const record = this.db.passwordResets.find((r) => r.token === token);
+    const user = record ? this.db.users.find((u) => u.id === record.userId) : undefined;
+    if (
+      !record ||
+      record.usedAt ||
+      record.expiresAt <= iso() ||
+      !user ||
+      user.status !== UserStatus.ACTIVE
+    ) {
+      fail(ErrorCode.RESET_TOKEN_INVALID, 'Reset token is invalid or expired');
+    }
+    const usedAt = iso();
+    user.password = password;
+    user.failedLogins = 0;
+    user.lockedUntil = null;
+    for (const other of this.db.passwordResets) {
+      if (other.userId === user.id && !other.usedAt) other.usedAt = usedAt;
+    }
+    // Every existing session for the account ends: the user signs in again.
+    this.db.sessions = this.db.sessions.filter((s) => s.userId !== user.id);
+    this.commit(null);
+  }
 
   /* ──────────────────────────── parent ──────────────────────────── */
 
@@ -1540,6 +1617,8 @@ export class MockEngine {
     for (const studentId of studentIds) {
       this.db.parentStudents.push({ parentId: parent.id, studentId, linkedAt });
     }
+    // FR-FAM-01: the parent sets a password through a single-use link valid for 12 hours.
+    this.issuePasswordLink(parent, 'SETUP');
     this.audit(
       admin,
       'parent.create',
@@ -2432,6 +2511,24 @@ export class MockEngine {
 
   demoCards() {
     return clone(demoCardsOf(this.db).map(({ status: _s, ...c }) => c));
+  }
+
+  /** The newest usable password link for an address: stands in for the email inbox. */
+  demoPasswordLink(email: string): DemoPasswordLink | null {
+    const address = email.trim().toLowerCase();
+    const user = this.db.users.find((u) => u.email?.toLowerCase() === address);
+    if (!user) return null;
+    const t = iso();
+    const record = this.db.passwordResets
+      .filter((r) => r.userId === user.id && !r.usedAt && r.expiresAt > t)
+      .at(-1);
+    if (!record) return null;
+    return {
+      token: record.token,
+      purpose: record.purpose,
+      expiresAt: record.expiresAt,
+      app: user.role === Role.PARENT ? 'parent' : 'admin',
+    };
   }
 
   reset() {

@@ -89,8 +89,8 @@ route('POST', '/auth/refresh', (r) => {
 });
 route('POST', '/auth/logout', (r) => engine.logout(r.ctx));
 route('POST', '/auth/change-password', (r) => engine.changePassword(r.ctx, b(r)));
-route('POST', '/auth/forgot-password', () => engine.forgotPassword());
-route('POST', '/auth/reset-password', () => engine.resetPassword());
+route('POST', '/auth/forgot-password', (r) => engine.forgotPassword(b(r)));
+route('POST', '/auth/reset-password', (r) => engine.resetPassword(b(r)));
 route('GET', '/me', (r) => engine.me(r.ctx));
 route('PATCH', '/me', (r) => engine.updateMe(r.ctx, b(r)));
 route('POST', '/me/password', (r) => engine.changePassword(r.ctx, b(r)));
@@ -200,8 +200,6 @@ route('POST', '/admin/students/:id/cards', (r) => engine.issueCard(r.ctx, r.para
 route('PUT', '/admin/students/:id/pin', (r) =>
   engine.setPin(r.ctx, r.params.id!, String(b(r).pin ?? '')),
 );
-route('POST', '/admin/parents', (r) => engine.createParent(r.ctx, b(r)));
-route('POST', '/admin/students/:id/parents', (r) => engine.linkParent(r.ctx, r.params.id!, b(r)));
 route('POST', '/admin/parents', (r) => engine.createParent(r.ctx, b(r)));
 route('POST', '/admin/students/:id/parents', (r) => engine.linkParent(r.ctx, r.params.id!, b(r)));
 route('POST', '/admin/students/:id/invites', (r) => engine.createInvite(r.ctx, r.params.id!));
@@ -317,6 +315,7 @@ route('DELETE', '/admin/kiosk-devices/:id', (r) => engine.revokeKioskDevice(r.ct
 // Demo-only
 route('POST', '/dev/simulate-transfer', (r) => engine.simulateTransfer(b(r)));
 route('GET', '/dev/demo-cards', () => engine.demoCards());
+route('GET', '/dev/password-link', (r) => engine.demoPasswordLink(r.query.get('email') ?? ''));
 route('POST', '/dev/reset', () => engine.reset());
 
 /* ───────────────────────────── server ───────────────────────────── */

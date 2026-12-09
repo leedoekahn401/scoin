@@ -17,6 +17,7 @@ export * from './components/shell';
 export * from './components/guard';
 export * from './components/auth';
 export * from './components/login-screen';
+export * from './components/password-screens';
 export * from './components/toast';
 
 // Hooks + helpers

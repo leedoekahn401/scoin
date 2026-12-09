@@ -69,6 +69,21 @@ export function StudentPicker({
     onChange(initialItem);
   }, [initialItem, onChange]);
 
+  // The picked row is a snapshot from the search list, which may be a moment old. Forms cap
+  // refunds and adjustments by this balance, so keep it in step with the student record.
+  const selectedId = value?.id ?? '';
+  const selectedQuery = useQuery({
+    queryKey: queryKeys.student(selectedId),
+    queryFn: () => api.admin.getStudent(selectedId),
+    enabled: Boolean(selectedId),
+  });
+
+  useEffect(() => {
+    const detail = selectedQuery.data;
+    if (!detail || !value || detail.id !== value.id || selectedQuery.isFetching) return;
+    if (detail.wallet.balanceCredits !== value.balanceCredits) onChange(toListItem(detail));
+  }, [selectedQuery.data, selectedQuery.isFetching, value, onChange]);
+
   const results = useQuery({
     queryKey: queryKeys.students({ search: debouncedSearch, active: true, pageSize: 8 }),
     queryFn: () =>
@@ -114,7 +129,7 @@ export function StudentPicker({
           setSearch(next);
           setOpen(true);
         }}
-        placeholder="Tìm học sinh theo tên, lớp hoặc mã…"
+        placeholder="Tìm học sinh theo tên hoặc mã…"
         autoFocus={open}
       />
 
@@ -154,7 +169,7 @@ export function StudentPicker({
           ) : (results.data?.items.length ?? 0) === 0 ? (
             <EmptyState
               title="Không tìm thấy học sinh"
-              description="Thử tìm theo tên, lớp hoặc mã học sinh khác."
+              description="Thử tìm theo tên hoặc mã học sinh khác."
             />
           ) : (
             results.data?.items.map((student) => (

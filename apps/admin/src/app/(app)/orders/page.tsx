@@ -34,6 +34,7 @@ import {
   type PillOption,
 } from '@schoolcoin/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ShoppingBag } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 
 import { ForbiddenNotice } from '@/components/b/forbidden-notice';
@@ -129,7 +130,7 @@ function OrdersScreen() {
             <Stat
               emphasis
               label="Doanh thu"
-              icon={<span className="text-sm">₫</span>}
+              icon={<ShoppingBag />}
               value={formatCredits(revenue)}
               sub="Các đơn hoàn tất"
             />

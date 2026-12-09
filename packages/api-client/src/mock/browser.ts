@@ -92,8 +92,8 @@ export function createMockApi(options: { kioskKey?: string } = {}): SchoolCoinAp
       me: () => call((e, c) => e.me(c)),
       updateMe: (dto) => call((e, c) => e.updateMe(c, dto)),
       changePassword: (dto) => call((e, c) => e.changePassword(c, dto)),
-      forgotPassword: () => call((e) => e.forgotPassword()),
-      resetPassword: () => call((e) => e.resetPassword()),
+      forgotPassword: (dto) => call((e) => e.forgotPassword(dto)),
+      resetPassword: (dto) => call((e) => e.resetPassword(dto)),
       hasSession: () => tokens.access !== null,
     },
     parent: {
@@ -207,6 +207,7 @@ export function createMockApi(options: { kioskKey?: string } = {}): SchoolCoinAp
     dev: {
       simulateTransfer: (input) => call((e) => e.simulateTransfer(input)),
       demoCards: () => call((e) => e.demoCards()),
+      passwordLink: (email) => call((e) => e.demoPasswordLink(email)),
       reset: () => call((e) => e.reset()),
     },
   };

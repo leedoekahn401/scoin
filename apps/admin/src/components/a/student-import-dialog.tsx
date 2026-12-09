@@ -122,8 +122,9 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
             Tải file mẫu
           </a>
           <Field label="Chọn file CSV" optional>
-            {() => (
+            {(props) => (
               <Input
+                {...props}
                 type="file"
                 accept=".csv,text/csv"
                 onChange={(event) => {
@@ -134,8 +135,9 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
             )}
           </Field>
           <Field label="Hoặc dán nội dung" hint="Mỗi dòng là một học sinh.">
-            {() => (
+            {(props) => (
               <Textarea
+                {...props}
                 rows={7}
                 value={csv}
                 placeholder="7A001,Nguyễn Văn A,7A1"

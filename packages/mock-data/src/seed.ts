@@ -248,6 +248,7 @@ export function createSeed(now: Date = new Date()): DbState {
       },
     },
     sessions: [],
+    passwordResets: [],
   };
 
   // The ordered sold-out item makes the POS "hidden when unavailable" rule visible.

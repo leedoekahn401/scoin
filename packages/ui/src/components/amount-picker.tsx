@@ -58,7 +58,7 @@ export function AmountPicker({
               onClick={() => onChange(amount)}
               className={cn(
                 'workbook-press flex flex-col items-start rounded-[var(--ui-radius)] border text-left shadow-[var(--ui-shadow-xs)]',
-                size === 'lg' ? 'gap-1 px-5 py-5' : 'gap-0.5 px-4 py-3',
+                size === 'lg' ? 'gap-1 px-5 py-5' : 'gap-0.5 px-3 py-3',
                 active
                   ? 'border-brand bg-brand-tint ring-[3px] ring-brand/20'
                   : 'border-border bg-surface-white hover:border-border-strong hover:bg-paper-bg',
@@ -80,7 +80,12 @@ export function AmountPicker({
                   xu
                 </span>
               </span>
-              <span className={cn('tabular text-ink-muted', size === 'lg' ? 'text-sm' : 'text-xs')}>
+              <span
+                className={cn(
+                  'whitespace-nowrap tabular text-ink-muted',
+                  size === 'lg' ? 'text-sm' : 'text-xs',
+                )}
+              >
                 {creditsToVnd(amount)}
               </span>
             </button>

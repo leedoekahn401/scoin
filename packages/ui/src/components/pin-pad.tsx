@@ -1,7 +1,7 @@
 'use client';
 
 import { Delete } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { cn } from '../lib/cn';
 
@@ -32,10 +32,18 @@ export function PinPad({
 }) {
   const [pin, setPin] = useState('');
   const [shakeKey, setShakeKey] = useState(0);
+  // Mirrors `pin` so a key press can read the digits typed so far without a state updater:
+  // the completion callback is a side effect and must fire exactly once per PIN.
+  const pinRef = useRef('');
+
+  const write = useCallback((next: string) => {
+    pinRef.current = next;
+    setPin(next);
+  }, []);
 
   useEffect(() => {
-    setPin('');
-  }, [resetKey]);
+    write('');
+  }, [resetKey, write]);
 
   useEffect(() => {
     if (error) setShakeKey((k) => k + 1);
@@ -44,17 +52,16 @@ export function PinPad({
   const press = useCallback(
     (digit: string) => {
       if (disabled) return;
-      setPin((current) => {
-        if (current.length >= length) return current;
-        const next = current + digit;
-        if (next.length === length) window.setTimeout(() => onComplete(next), 90);
-        return next;
-      });
+      const current = pinRef.current;
+      if (current.length >= length) return;
+      const next = current + digit;
+      write(next);
+      if (next.length === length) window.setTimeout(() => onComplete(next), 90);
     },
-    [disabled, length, onComplete],
+    [disabled, length, onComplete, write],
   );
 
-  const back = useCallback(() => setPin((p) => p.slice(0, -1)), []);
+  const back = useCallback(() => write(pinRef.current.slice(0, -1)), [write]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
