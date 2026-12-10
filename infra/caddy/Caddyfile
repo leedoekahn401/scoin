@@ -18,3 +18,7 @@ kiosk.{$DOMAIN} {
 admin.{$DOMAIN} {
 	reverse_proxy admin:3000
 }
+
+mail.{$DOMAIN} {
+	reverse_proxy mailpit:8025
+}

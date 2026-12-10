@@ -1,4 +1,4 @@
-# VPS staging stack: API + 4 apps + Postgres + Caddy (HTTPS + subdomains).
+# VPS staging stack: API + 4 apps + Postgres + Mailpit + Caddy (HTTPS + subdomains).
 # Usage: docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
 services:
   postgres:
@@ -18,20 +18,52 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/schoolcoin
       UPLOAD_DIR: /data/uploads
+      # No real mail provider yet (SMTP has no auth support): every email lands in Mailpit at mail.${DOMAIN}.
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
     volumes: [uploads:/data/uploads]
-    depends_on: [postgres]
+    depends_on: [postgres, mailpit]
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    environment:
+      # The inbox holds password-reset links, so it must not be open to the internet.
+      MP_UI_AUTH: ${MAILPIT_UI_AUTH:?set MAILPIT_UI_AUTH=user:password in .env.staging}
 
   pos:
-    build: { context: ., dockerfile: infra/docker/next.Dockerfile, args: { APP: pos } }
+    build:
+      context: .
+      dockerfile: infra/docker/next.Dockerfile
+      args:
+        APP: pos
+        NEXT_PUBLIC_API_BASE_URL: https://api.${DOMAIN}/api/v1
     restart: unless-stopped
   parent:
-    build: { context: ., dockerfile: infra/docker/next.Dockerfile, args: { APP: parent } }
+    build:
+      context: .
+      dockerfile: infra/docker/next.Dockerfile
+      args:
+        APP: parent
+        NEXT_PUBLIC_API_BASE_URL: https://api.${DOMAIN}/api/v1
     restart: unless-stopped
   kiosk:
-    build: { context: ., dockerfile: infra/docker/next.Dockerfile, args: { APP: kiosk } }
+    build:
+      context: .
+      dockerfile: infra/docker/next.Dockerfile
+      args:
+        APP: kiosk
+        NEXT_PUBLIC_API_BASE_URL: https://api.${DOMAIN}/api/v1
+        # Must equal the key of a registered kiosk device (the seed registers SEED_KIOSK_KEY).
+        NEXT_PUBLIC_KIOSK_DEVICE_KEY: ${SEED_KIOSK_KEY}
     restart: unless-stopped
   admin:
-    build: { context: ., dockerfile: infra/docker/next.Dockerfile, args: { APP: admin } }
+    build:
+      context: .
+      dockerfile: infra/docker/next.Dockerfile
+      args:
+        APP: admin
+        NEXT_PUBLIC_API_BASE_URL: https://api.${DOMAIN}/api/v1
     restart: unless-stopped
 
   caddy:
@@ -43,7 +75,7 @@ services:
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
-    depends_on: [api, pos, parent, kiosk, admin]
+    depends_on: [api, pos, parent, kiosk, admin, mailpit]
 
 volumes:
   pgdata:
