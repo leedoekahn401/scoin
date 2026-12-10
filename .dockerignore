@@ -1,0 +1,15 @@
+# Keep host builds (macOS node_modules), secrets and local junk out of the image build context.
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.delta
+.workers
+screenshots
+apps/mock-api/.data

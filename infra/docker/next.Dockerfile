@@ -6,13 +6,17 @@ WORKDIR /repo
 FROM base AS build
 ARG APP
 # NEXT_PUBLIC_* values are baked in at build time.
-ARG NEXT_PUBLIC_API_URL=http://localhost:4000
-ARG NEXT_PUBLIC_KIOSK_KEY=
-ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} NEXT_PUBLIC_KIOSK_KEY=${NEXT_PUBLIC_KIOSK_KEY}
+# Names must match packages/api-client/src/index.ts; without API_MODE=http the apps run on mock data.
+ARG NEXT_PUBLIC_API_MODE=http
+ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api/v1
+ARG NEXT_PUBLIC_KIOSK_DEVICE_KEY=
+ENV NEXT_PUBLIC_API_MODE=${NEXT_PUBLIC_API_MODE} \
+    NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL} \
+    NEXT_PUBLIC_KIOSK_DEVICE_KEY=${NEXT_PUBLIC_KIOSK_DEVICE_KEY}
 COPY . .
 RUN pnpm install --frozen-lockfile
 ENV NEXT_OUTPUT=standalone
-RUN pnpm turbo run build --filter=@schoolcoin/${APP}...
+RUN pnpm turbo run build --filter=@schoolcoin/${APP}... && mkdir -p apps/${APP}/public  # only parent ships a public/ folder
 
 FROM node:22-alpine AS run
 ARG APP
