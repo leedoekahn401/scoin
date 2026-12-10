@@ -1,11 +1,32 @@
-import { LedgerType, type Prisma, type PrismaClient } from '@prisma/client';
-import { RefundMethod, type CreateRefundDto, type Refund } from '@schoolcoin/types';
+import { randomUUID } from 'node:crypto';
+import { LedgerType, WalletKind, type Prisma, type PrismaClient } from '@prisma/client';
+import {
+  RefundMethod,
+  type Adjustment,
+  type CreateAdjustmentDto,
+  type CreateRefundDto,
+  type Refund,
+} from '@schoolcoin/types';
 import { ensureFound } from '../../common/errors/http-errors';
 import { prisma } from '../../prisma';
 import { walletService, type WalletService } from '../wallet/wallet.service';
 
-/** shortcut: newest refunds only, no paging; switch the contract to Paginated once lists grow. */
+/** shortcut: newest refunds/adjustments only, no paging; switch to Paginated once lists grow. */
 const REFUND_LIST_LIMIT = 100;
+
+/** An adjustment has no table of its own: it is the ADJUSTMENT ledger transaction itself. */
+const adjustmentInclude = {
+  actor: { select: { fullName: true } },
+  entries: {
+    where: { wallet: { kind: WalletKind.STUDENT } },
+    select: {
+      amountCredits: true,
+      wallet: { select: { student: { select: { id: true, fullName: true } } } },
+    },
+  },
+} satisfies Prisma.LedgerTransactionInclude;
+
+type AdjustmentRow = Prisma.LedgerTransactionGetPayload<{ include: typeof adjustmentInclude }>;
 
 const refundInclude = {
   student: { select: { fullName: true } },
@@ -14,7 +35,7 @@ const refundInclude = {
 
 type RefundRow = Prisma.RefundGetPayload<{ include: typeof refundInclude }>;
 
-/** BE-1 — refunds (FR-RFD-01); adjustments (BR-10) are still to do. */
+/** BE-1 — refunds (FR-RFD-01) and adjustments (BR-10). */
 export class FinanceService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -68,6 +89,65 @@ export class FinanceService {
     });
     return rows.map(toRefund);
   }
+
+  /**
+   * BR-10: a signed correction after the same-day void window has passed. Positive credits the
+   * student from the ADJUSTMENT wallet, negative debits back to it (never below 0:
+   * ADJUSTMENT_NEGATIVE_BALANCE). Deactivated students can be adjusted, as they can be refunded.
+   */
+  async adjust(actorId: string, dto: CreateAdjustmentDto): Promise<Adjustment> {
+    ensureFound(
+      await this.prisma.student.findUnique({ where: { id: dto.studentId }, select: { id: true } }),
+      'Student',
+    );
+    const refId = randomUUID();
+    const { transactionId } = await this.prisma.$transaction((tx) => {
+      const movement = {
+        studentId: dto.studentId,
+        amountCredits: Math.abs(dto.amountCredits),
+        type: LedgerType.ADJUSTMENT,
+        refType: 'ADJUSTMENT' as const,
+        refId,
+        actorId,
+        note: dto.reason,
+      };
+      return dto.amountCredits > 0
+        ? this.wallets.credit(tx, movement)
+        : this.wallets.debit(tx, movement);
+    });
+    return toAdjustment(
+      await this.prisma.ledgerTransaction.findUniqueOrThrow({
+        where: { id: transactionId },
+        include: adjustmentInclude,
+      }),
+    );
+  }
+
+  /** The latest adjustments, newest first. */
+  async listAdjustments(): Promise<Adjustment[]> {
+    const rows = await this.prisma.ledgerTransaction.findMany({
+      where: { type: LedgerType.ADJUSTMENT },
+      orderBy: { createdAt: 'desc' },
+      take: REFUND_LIST_LIMIT,
+      include: adjustmentInclude,
+    });
+    return rows.map(toAdjustment);
+  }
+}
+
+function toAdjustment(row: AdjustmentRow): Adjustment {
+  const [leg] = row.entries; // exactly one leg is on a student wallet
+  const student = leg?.wallet.student;
+  return {
+    id: row.refId,
+    studentId: student?.id ?? '',
+    studentName: student?.fullName ?? '',
+    amountCredits: leg?.amountCredits ?? 0,
+    reason: row.note ?? '',
+    createdById: row.actorId ?? '',
+    createdByName: row.actor?.fullName ?? '',
+    createdAt: row.createdAt.toISOString(),
+  };
 }
 
 function toRefund(row: RefundRow): Refund {

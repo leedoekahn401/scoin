@@ -20,6 +20,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "pnpm --filter @schoolcoin/api test:e2e",
+    "test:cov": "pnpm --filter @schoolcoin/api test:cov",
+    "load:test": "pnpm --filter @schoolcoin/api load:test",
     "db:migrate": "pnpm --filter @schoolcoin/api db:migrate",
     "db:seed": "pnpm --filter @schoolcoin/api db:seed",
     "db:reset": "pnpm --filter @schoolcoin/api db:reset",

@@ -57,6 +57,7 @@ const ACTION_LABELS: Record<string, string> = {
   STUDENT_CREATED: 'Thêm học sinh',
   STUDENT_UPDATED: 'Sửa thông tin học sinh',
   STUDENTS_IMPORTED: 'Nhập danh sách học sinh',
+  TOPUP_REVIEWED: 'Duyệt lượt nạp',
   USER_CREATED: 'Tạo nhân viên',
   USER_UPDATED: 'Sửa nhân viên',
 };

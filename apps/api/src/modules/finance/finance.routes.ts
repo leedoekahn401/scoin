@@ -2,7 +2,7 @@ import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
 import { currentUser } from '../../common/http/request';
 import { route } from '../../common/http/route';
-import { notImplemented } from '../../common/utils/todo';
+import { createAdjustmentSchema } from './dto/create-adjustment.dto';
 import { createRefundSchema } from './dto/create-refund.dto';
 import { financeService } from './finance.service';
 
@@ -40,5 +40,15 @@ route(financeRouter, {
   tag,
   roles,
   audit: { action: 'ADJUSTMENT_CREATED', entity: 'LedgerEntry' },
-  handler: () => notImplemented('BR-10'),
+  body: createAdjustmentSchema,
+  handler: (req) => financeService.adjust(currentUser(req).id, req.body),
+});
+
+route(financeRouter, {
+  method: 'get',
+  path: '/admin/adjustments',
+  name: 'adjustments',
+  tag,
+  roles,
+  handler: () => financeService.listAdjustments(),
 });
