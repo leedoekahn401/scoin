@@ -7,6 +7,7 @@ import {
   type TopUp,
   type TopUpCheckout,
   type TopUpEvent,
+  type TopUpReviewItem,
 } from '@schoolcoin/types';
 import {
   ensureFound,
@@ -195,6 +196,38 @@ export class TopupsService {
     if (count === 0) throw ruleViolation('TOPUP_NOT_PENDING', 'Top-up is not pending');
     return toTopUp(
       await this.prisma.topUp.findUniqueOrThrow({ where: { id }, include: withStudent }),
+    );
+  }
+
+  /** BR-06: paid top-ups whose transfer differed from the requested amount, newest first. */
+  async review(): Promise<TopUpReviewItem[]> {
+    const rows = await this.prisma.topUp.findMany({
+      where: { needsReview: true },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        ...withStudent,
+        sepay: { select: { transferAmountVnd: true, remainderVnd: true } },
+      },
+    });
+    return rows.map((row) => ({
+      ...toTopUp(row),
+      transferAmountVnd: row.sepay?.transferAmountVnd ?? null,
+      remainderVnd: row.sepay?.remainderVnd ?? null,
+    }));
+  }
+
+  /** BR-06: the accountant has checked the mismatch; the top-up leaves the review list. */
+  async markReviewed(id: string): Promise<TopUp> {
+    ensureFound(
+      await this.prisma.topUp.findUnique({ where: { id }, select: { id: true } }),
+      'Top-up',
+    );
+    return toTopUp(
+      await this.prisma.topUp.update({
+        where: { id },
+        data: { needsReview: false },
+        include: withStudent,
+      }),
     );
   }
 

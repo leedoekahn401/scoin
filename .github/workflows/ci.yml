@@ -44,7 +44,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm test:e2e
+      - run: pnpm test:cov # e2e + unit, fails under 80% line coverage on wallet, POS, top-ups
       - run: pnpm build
       - name: Playwright (one happy path per app)
         run: |

@@ -299,7 +299,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: operations['admin_finance_adjustments'];
     put?: never;
     post: operations['admin_finance_adjust'];
     delete?: never;
@@ -1044,6 +1044,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/topups/{id}/reviewed': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['topups_markReviewed'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/users': {
     parameters: {
       query?: never;
@@ -1126,6 +1142,11 @@ export interface components {
       /** @enum {string} */
       method: 'CASH' | 'BANK_TRANSFER';
       note?: string;
+    };
+    CreateAdjustmentDto: {
+      studentId: string;
+      amountCredits: number;
+      reason: string;
     };
     KioskIdentifyDto: {
       /** @description Scanned card code */
@@ -1674,7 +1695,7 @@ export interface operations {
       };
     };
   };
-  admin_finance_adjust: {
+  admin_finance_adjustments: {
     parameters: {
       query?: never;
       header?: never;
@@ -1682,6 +1703,27 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  admin_finance_adjust: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateAdjustmentDto'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -2806,6 +2848,25 @@ export interface operations {
       query?: never;
       header?: never;
       path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  topups_markReviewed: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
       cookie?: never;
     };
     requestBody?: never;

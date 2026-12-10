@@ -3,13 +3,12 @@ import { Router } from 'express';
 import { currentUser, idParam } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { openSse } from '../../common/http/sse';
-import { notImplemented } from '../../common/utils/todo';
 import { topUpEvents } from '../payments/payment-events';
 import { cashTopUpSchema } from './dto/cash-topup.dto';
 import { createTopUpSchema } from './dto/create-topup.dto';
 import { topupsService } from './topups.service';
 
-/** BE-1 — FR-TOP-01, 02, 05, 08, 09, 10; UC-04, UC-14 */
+/** BE-1 — FR-TOP-01, 02, 05, 08, 09, 10; BR-06; UC-04, UC-14 */
 export const topupsRouter = Router();
 const tag = 'topups';
 
@@ -99,5 +98,16 @@ route(topupsRouter, {
   name: 'review',
   tag,
   roles: PERMISSIONS.FINANCE,
-  handler: () => notImplemented('BR-06'),
+  handler: () => topupsService.review(),
+});
+
+route(topupsRouter, {
+  method: 'post',
+  path: '/admin/topups/:id/reviewed',
+  name: 'markReviewed',
+  tag,
+  roles: PERMISSIONS.FINANCE,
+  status: 200,
+  audit: { action: 'TOPUP_REVIEWED', entity: 'TopUp' },
+  handler: (req) => topupsService.markReviewed(idParam(req)),
 });

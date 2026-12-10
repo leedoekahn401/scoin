@@ -7,7 +7,8 @@ import { config } from '../src/config';
 import { ledgerService } from '../src/modules/wallet/ledger.service';
 import { prisma } from '../src/prisma';
 
-// UC-15 / FR-TOP-07 (assign or ignore an unmatched transfer) and UC-16 / FR-RFD-01 (refunds).
+// UC-15 / FR-TOP-07 (assign or ignore an unmatched transfer), UC-16 / FR-RFD-01 (refunds),
+// BR-06 (top-ups paid with the wrong amount) and BR-10 (adjustments).
 describe('Unmatched payments and refunds', () => {
   const app = createApp();
   let accountantToken: string;
@@ -35,7 +36,7 @@ describe('Unmatched payments and refunds', () => {
   }
 
   /** A transfer with no payment code: the webhook stores it UNMATCHED. */
-  async function unmatched(transferAmount: number): Promise<string> {
+  async function unmatched(transferAmount: number, content = 'tien an trua cho con') {
     const id = ++sepayId;
     await request(app)
       .post('/api/v1/webhooks/sepay')
@@ -45,7 +46,7 @@ describe('Unmatched payments and refunds', () => {
         gateway: 'Vietcombank',
         transactionDate: '2026-03-25 14:02:37',
         accountNumber: '0123499999',
-        content: 'tien an trua cho con',
+        content,
         transferType: 'in',
         transferAmount,
         accumulated: 0,
@@ -219,6 +220,119 @@ describe('Unmatched payments and refunds', () => {
         .post('/api/v1/admin/refunds')
         .set(asParent())
         .send({ studentId, amountCredits: 1, method: 'CASH' })
+        .expect(403);
+    });
+  });
+
+  describe('BR-06', () => {
+    /** A parent's top-up for `credits`, paid by a transfer of `transferAmount` VND. */
+    async function paidTopUp(credits: number, transferAmount: number) {
+      const res = await request(app)
+        .post('/api/v1/parent/topups')
+        .set(asParent())
+        .send({ studentId, amountCredits: credits })
+        .expect(201);
+      await unmatched(transferAmount, `NAP ${res.body.paymentCode}`);
+      return res.body.id as string;
+    }
+    const reviewList = () =>
+      request(app).get('/api/v1/admin/topups/review').set(asAccountant()).expect(200);
+
+    it('lists only mismatched top-ups, with the amount received, until marked reviewed', async () => {
+      const exact = await paidTopUp(10, 10_000);
+      const short = await paidTopUp(20, 15_500);
+
+      const list = await reviewList();
+      const ids = list.body.map((t: { id: string }) => t.id);
+      expect(ids).toContain(short);
+      expect(ids).not.toContain(exact);
+      expect(list.body.find((t: { id: string }) => t.id === short)).toMatchObject({
+        status: 'PAID',
+        needsReview: true,
+        amountVnd: 20_000,
+        transferAmountVnd: 15_500,
+        remainderVnd: 500,
+      });
+
+      const done = await request(app)
+        .post(`/api/v1/admin/topups/${short}/reviewed`)
+        .set(asAccountant())
+        .expect(200);
+      expect(done.body).toMatchObject({ id: short, needsReview: false });
+      expect((await reviewList()).body.map((t: { id: string }) => t.id)).not.toContain(short);
+    });
+
+    it('refuses unknown top-ups and other roles', async () => {
+      await request(app)
+        .post('/api/v1/admin/topups/00000000-0000-4000-8000-000000000000/reviewed')
+        .set(asAccountant())
+        .expect(404);
+      await request(app).get('/api/v1/admin/topups/review').set(asParent()).expect(403);
+    });
+  });
+
+  describe('BR-10', () => {
+    const adjust = (body: object) =>
+      request(app).post('/api/v1/admin/adjustments').set(asAccountant()).send(body);
+
+    it('adds and removes credits against the ADJUSTMENT wallet and lists them', async () => {
+      const before = await balance();
+      const up = await adjust({ studentId, amountCredits: 7, reason: 'Sửa lỗi hủy đơn' }).expect(
+        201,
+      );
+      const down = await adjust({ studentId, amountCredits: -3, reason: 'Cộng nhầm' }).expect(201);
+
+      expect(up.body).toMatchObject({ studentId, amountCredits: 7, reason: 'Sửa lỗi hủy đơn' });
+      expect(down.body).toMatchObject({ studentId, amountCredits: -3, reason: 'Cộng nhầm' });
+      expect(up.body.studentName).toEqual(expect.any(String));
+      expect(up.body.createdByName).toEqual(expect.any(String));
+      expect(await balance()).toBe(before + 4);
+
+      const legs = await prisma.ledgerTransaction.findUniqueOrThrow({
+        where: {
+          type_refType_refId: {
+            type: LedgerType.ADJUSTMENT,
+            refType: 'ADJUSTMENT',
+            refId: down.body.id,
+          },
+        },
+        include: { entries: { include: { wallet: { select: { kind: true } } } } },
+      });
+      expect(legs.entries.map((e) => [e.wallet.kind, e.amountCredits]).sort()).toEqual([
+        ['ADJUSTMENT', 3],
+        ['STUDENT', -3],
+      ]);
+
+      const list = await request(app)
+        .get('/api/v1/admin/adjustments')
+        .set(asAccountant())
+        .expect(200);
+      expect(list.body[0]).toMatchObject({ id: down.body.id, amountCredits: -3 });
+      expect(list.body[1]).toMatchObject({ id: up.body.id, amountCredits: 7 });
+    });
+
+    it('never takes a balance below 0 and validates the input', async () => {
+      const before = await balance();
+      const res = await adjust({ studentId, amountCredits: -(before + 1), reason: 'x' }).expect(
+        422,
+      );
+      expect(res.body.error).toMatchObject({
+        code: 'ADJUSTMENT_NEGATIVE_BALANCE',
+        details: { balance: before },
+      });
+      expect(await balance()).toBe(before);
+      await adjust({ studentId, amountCredits: 0, reason: 'x' }).expect(400);
+      await adjust({ studentId, amountCredits: 1.5, reason: 'x' }).expect(400);
+      await adjust({ studentId, amountCredits: 1, reason: '  ' }).expect(400);
+      await adjust({
+        studentId: '00000000-0000-4000-8000-000000000000',
+        amountCredits: 1,
+        reason: 'x',
+      }).expect(404);
+      await request(app)
+        .post('/api/v1/admin/adjustments')
+        .set(asParent())
+        .send({ studentId, amountCredits: 1, reason: 'x' })
         .expect(403);
     });
   });
