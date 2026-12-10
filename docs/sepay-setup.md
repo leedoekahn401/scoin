@@ -26,6 +26,9 @@ Use the printed `https://…` URL + `/api/v1/webhooks/sepay` as the webhook URL.
 
 ## Simulating without SePay
 
+`pnpm sepay:fake <SC########> <amountVnd>` sends SePay's webhook to the local API with a fresh id
+(`-` instead of a code makes an unmatched transfer). The raw request it sends:
+
 ```bash
 curl -X POST http://localhost:4000/api/v1/webhooks/sepay \
   -H "Authorization: Apikey $SEPAY_WEBHOOK_KEY" -H "Content-Type: application/json" \
