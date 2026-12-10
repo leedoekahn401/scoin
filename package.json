@@ -29,6 +29,7 @@
     "verify": "tsx scripts/verify-engine.mts",
     "verify:engine": "tsx scripts/verify-engine.mts",
     "smoke:http": "tsx scripts/smoke-http.mts",
+    "sepay:fake": "node scripts/sepay-fake.mjs",
     "shoot": "node scripts/shoot.mjs",
     "test:ui": "playwright test"
   },
