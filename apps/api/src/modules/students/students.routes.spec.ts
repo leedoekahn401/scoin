@@ -46,11 +46,12 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
   describe('authorization', () => {
-    it('rejects unauthenticated callers with 401 and non-ADMIN roles with 403', async () => {
+    it('rejects unauthenticated callers with 401 and roles outside the matrix with 403', async () => {
       await request(app).get('/api/v1/admin/students').expect(401);
       await request(app).get('/api/v1/admin/students').set(parentAuth).expect(403);
       await request(app).get('/api/v1/admin/students').set(managerAuth).expect(403);
-      await request(app).get('/api/v1/admin/students').set(accountantAuth).expect(403);
+      // An accountant may look students up for finance screens, but not manage them.
+      await request(app).post('/api/v1/admin/students').set(accountantAuth).send({}).expect(403);
     });
   });
 
