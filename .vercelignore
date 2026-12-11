@@ -1,0 +1,19 @@
+# CLI deploys upload the working tree; keep secrets and local build output out.
+.env
+.env.*
+!.env.example
+node_modules
+.pnpm-store
+dist
+.next
+out
+.turbo
+coverage
+*.tsbuildinfo
+test-results
+playwright-report
+screenshots
+.workers
+.claude
+apps/api/uploads
+apps/mock-api/.data
