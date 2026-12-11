@@ -67,10 +67,10 @@ const MATRIX: Record<string, Permission> = {
   'POST /api/v1/admin/sepay-transactions/{id}/assign': 'FINANCE',
   'POST /api/v1/admin/sepay-transactions/{id}/ignore': 'FINANCE',
 
-  'GET /api/v1/admin/students': 'STUDENTS',
+  'GET /api/v1/admin/students': 'FINANCE',
   'POST /api/v1/admin/students': 'STUDENTS',
   'POST /api/v1/admin/students/import': 'STUDENTS',
-  'GET /api/v1/admin/students/{id}': 'STUDENTS',
+  'GET /api/v1/admin/students/{id}': 'FINANCE',
   'PATCH /api/v1/admin/students/{id}': 'STUDENTS',
   'GET /api/v1/admin/students/{id}/transactions': 'STUDENTS',
   'PUT /api/v1/admin/students/{id}/pin': 'STUDENTS',

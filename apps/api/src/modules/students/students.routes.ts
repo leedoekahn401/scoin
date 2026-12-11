@@ -62,7 +62,8 @@ route(studentsRouter, {
   path: '/admin/students',
   name: 'list',
   tag,
-  roles: PERMISSIONS.STUDENTS,
+  // Read-only lookup is also open to finance: cash top-ups, refunds and adjustments pick a student.
+  roles: PERMISSIONS.FINANCE,
   query: listStudentsQuery,
   handler: (req) => studentsService.listAdmin(parsedQuery(req, listStudentsQuery)),
 });
@@ -96,7 +97,8 @@ route(studentsRouter, {
   path: '/admin/students/:id',
   name: 'get',
   tag,
-  roles: PERMISSIONS.STUDENTS,
+  // Read-only lookup is also open to finance: cash top-ups, refunds and adjustments pick a student.
+  roles: PERMISSIONS.FINANCE,
   handler: (req) => studentsService.getAdmin(idParam(req)),
 });
 
