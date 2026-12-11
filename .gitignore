@@ -26,3 +26,6 @@ playwright-report/
 screenshots/
 .workers/
 apps/mock-api/.data/
+
+# Claude Code local settings
+.claude/
