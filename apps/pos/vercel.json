@@ -1,5 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "buildCommand": "cd ../.. && pnpm turbo run build --filter=@schoolcoin/pos..."
+  "buildCommand": "cd ../.. && pnpm turbo run build --filter=@schoolcoin/pos...",
+  "rewrites": [
+    {
+      "source": "/api/v1/:path*",
+      "destination": "https://huydu.tail3e013b.ts.net/api/v1/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "https://huydu.tail3e013b.ts.net/uploads/:path*"
+    }
+  ]
 }
