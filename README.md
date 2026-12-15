@@ -6,6 +6,7 @@ ask for more, and the school council runs it all from an admin page. **1 credit 
 
 - Spec: [SRS and technical design v1.1](docs/srs/schoolcoin-srs-v1.1.md)
 - Work: [backlog by sprint and owner](docs/backlog.md)
+- Stories: [user stories by role](docs/user-stories.md)
 
 | App            | Path            | Port                                              | Owner     |
 | -------------- | --------------- | ------------------------------------------------- | --------- |
@@ -111,6 +112,9 @@ Install browsers once with `pnpm exec playwright install chromium` if `pnpm test
 
 ## Docs
 
+All docs: [docs/README.md](docs/README.md).
+
+- [User stories](docs/user-stories.md)
 - [Front-end conventions](docs/frontend/CONVENTIONS.md)
 - [API notes for the backend team](docs/frontend/API-NOTES.md)
 - [Architecture decisions](docs/adr/) (API on Express: [ADR 0005](docs/adr/0005-express-instead-of-nestjs.md))
