@@ -60,9 +60,9 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-describe('Admin users routes (FR-ADM-04)', () => {
-  describe('authorization', () => {
-    it('rejects unauthenticated callers with 401 and non-allowed roles with 403', async () => {
+describe('Admin staff and cashier routes (FR-ADM-04)', () => {
+  describe('restrict staff management routes to ADMIN and CAFE_MANAGER', () => {
+    it('rejects unauthenticated callers with 401 and PARENT, CASHIER, ACCOUNTANT with 403 (US-AUTH-01-AC4)', async () => {
       await request(app).get('/api/v1/admin/users').expect(401);
       await request(app).get('/api/v1/admin/users').set(parentAuth).expect(403);
       await request(app).get('/api/v1/admin/users').set(cashierAuth).expect(403);
@@ -70,8 +70,111 @@ describe('Admin users routes (FR-ADM-04)', () => {
     });
   });
 
-  describe('GET /api/v1/admin/users', () => {
-    it('lists staff users for ADMIN with pagination and search', async () => {
+  describe('scope CAFE_MANAGER listing strictly to CASHIER accounts', () => {
+    it('forces role=CASHIER and returns an empty page without DB query when asking for other roles (US-MGR-04-AC3)', async () => {
+      const findMany = jest.spyOn(prisma.user, 'findMany').mockResolvedValue([cashierRow] as never);
+      jest.spyOn(prisma.user, 'count').mockResolvedValue(1);
+
+      const res = await request(app).get('/api/v1/admin/users').set(managerAuth).expect(200);
+      expect(res.body.items).toHaveLength(1);
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ role: Role.CASHIER }),
+        }),
+      );
+
+      findMany.mockClear();
+      const empty = await request(app)
+        .get('/api/v1/admin/users?role=ADMIN')
+        .set(managerAuth)
+        .expect(200);
+      expect(empty.body).toEqual({ items: [], page: 1, pageSize: 20, total: 0 });
+      expect(findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('allow CAFE_MANAGER to create CASHIER accounts only', () => {
+    it('creates CASHIER with lowercased username and hashed password, but forbids other roles (403) (US-MGR-04-AC1, US-MGR-04-AC2)', async () => {
+      const createSpy = jest.spyOn(prisma.user, 'create').mockResolvedValue(cashierRow as never);
+
+      await request(app)
+        .post('/api/v1/admin/users')
+        .set(managerAuth)
+        .send({
+          role: Role.CASHIER,
+          fullName: 'Phạm Văn Thu',
+          username: 'Cashier1',
+          password: 'Password123',
+        })
+        .expect(201);
+
+      const createArg = createSpy.mock.calls[0]?.[0];
+      expect(createArg?.data).toMatchObject({
+        role: Role.CASHIER,
+        username: 'cashier1',
+        email: null,
+      });
+      await expect(verifySecret(createArg!.data.passwordHash, 'Password123')).resolves.toBe(true);
+
+      const forbiddenRes = await request(app)
+        .post('/api/v1/admin/users')
+        .set(managerAuth)
+        .send({
+          role: Role.ACCOUNTANT,
+          fullName: 'Kế toán mới',
+          email: 'new.acc@schoolcoin.local',
+          password: 'Password123',
+        })
+        .expect(403);
+      expect(forbiddenRes.body.error.code).toBe('FORBIDDEN');
+    });
+  });
+
+  describe('allow CAFE_MANAGER to deactivate/reset cashiers only', () => {
+    it('deactivates a cashier and revokes active refresh tokens atomically (US-MGR-04-AC4)', async () => {
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(cashierRow as never);
+      jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
+      jest.spyOn(prisma.user, 'update').mockResolvedValue({
+        ...cashierRow,
+        status: UserStatus.DEACTIVATED,
+      } as never);
+      const revokeSpy = jest
+        .spyOn(prisma.refreshToken, 'updateMany')
+        .mockResolvedValue({ count: 2 });
+
+      const res = await request(app)
+        .patch(`/api/v1/admin/users/${cashierRow.id}`)
+        .set(managerAuth)
+        .send({ status: 'DEACTIVATED' })
+        .expect(200);
+
+      expect(res.body.status).toBe(UserStatus.DEACTIVATED);
+      expect(revokeSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: cashierRow.id, revokedAt: null },
+        }),
+      );
+    });
+
+    it('blocks CAFE_MANAGER from modifying non-cashiers or promoting cashiers (US-MGR-04-AC2)', async () => {
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(accountantRow as never);
+      await request(app)
+        .patch(`/api/v1/admin/users/${accountantRow.id}`)
+        .set(managerAuth)
+        .send({ status: 'DEACTIVATED' })
+        .expect(403);
+
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(cashierRow as never);
+      await request(app)
+        .patch(`/api/v1/admin/users/${cashierRow.id}`)
+        .set(managerAuth)
+        .send({ role: Role.CAFE_MANAGER })
+        .expect(403);
+    });
+  });
+
+  describe('allow ADMIN to list and search all non-parent staff with optional role filter', () => {
+    it('lists staff excluding PARENT by default and applies explicit role filter when provided', async () => {
       const findMany = jest
         .spyOn(prisma.user, 'findMany')
         .mockResolvedValue([accountantRow] as never);
@@ -104,33 +207,18 @@ describe('Admin users routes (FR-ADM-04)', () => {
         }),
       );
       expect(count).toHaveBeenCalledTimes(1);
-    });
 
-    it('restricts CAFE_MANAGER listing to cashiers only (US-MGR-04-AC3)', async () => {
-      const findMany = jest.spyOn(prisma.user, 'findMany').mockResolvedValue([cashierRow] as never);
-      jest.spyOn(prisma.user, 'count').mockResolvedValue(1);
-
-      const res = await request(app).get('/api/v1/admin/users').set(managerAuth).expect(200);
-      expect(res.body.items).toHaveLength(1);
-      expect(findMany).toHaveBeenCalledWith(
+      await request(app).get('/api/v1/admin/users?role=ACCOUNTANT').set(adminAuth).expect(200);
+      expect(findMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ role: Role.CASHIER }),
+          where: { role: Role.ACCOUNTANT },
         }),
       );
-
-      // Asking for a non-cashier role returns an empty page without querying the DB.
-      findMany.mockClear();
-      const empty = await request(app)
-        .get('/api/v1/admin/users?role=ADMIN')
-        .set(managerAuth)
-        .expect(200);
-      expect(empty.body).toEqual({ items: [], page: 1, pageSize: 20, total: 0 });
-      expect(findMany).not.toHaveBeenCalled();
     });
   });
 
-  describe('POST /api/v1/admin/users', () => {
-    it('lets ADMIN create a non-cashier staff user with hashed password (US-ADM-05-AC1)', async () => {
+  describe('allow ADMIN to create non-cashier staff with hashed password and reject PARENT', () => {
+    it('creates ACCOUNTANT with trimmed name, lowercased email, Argon2id hash, and USER_CREATED audit (US-ADM-05-AC1)', async () => {
       const createSpy = jest.spyOn(prisma.user, 'create').mockResolvedValue(accountantRow as never);
 
       const res = await request(app)
@@ -168,36 +256,23 @@ describe('Admin users routes (FR-ADM-04)', () => {
           }),
         }),
       );
-    });
 
-    it('lets CAFE_MANAGER create a CASHIER but forbids creating other roles (US-MGR-04-AC1, US-MGR-04-AC2)', async () => {
-      jest.spyOn(prisma.user, 'create').mockResolvedValue(cashierRow as never);
-
+      // Creating PARENT through staff management is rejected by DTO validation.
       await request(app)
         .post('/api/v1/admin/users')
-        .set(managerAuth)
+        .set(adminAuth)
         .send({
-          role: Role.CASHIER,
-          fullName: 'Phạm Văn Thu',
-          username: 'Cashier1',
+          role: Role.PARENT,
+          fullName: 'Phụ huynh',
+          email: 'p@schoolcoin.local',
           password: 'Password123',
         })
-        .expect(201);
-
-      const forbiddenRes = await request(app)
-        .post('/api/v1/admin/users')
-        .set(managerAuth)
-        .send({
-          role: Role.ACCOUNTANT,
-          fullName: 'Kế toán mới',
-          email: 'new.acc@schoolcoin.local',
-          password: 'Password123',
-        })
-        .expect(403);
-      expect(forbiddenRes.body.error.code).toBe('FORBIDDEN');
+        .expect(400);
     });
+  });
 
-    it('validates username/email requirements and maps unique violations to 409 (US-ADM-05-AC2, US-MGR-04-AC5)', async () => {
+  describe('enforce role-identifier requirements and map unique violations to 409', () => {
+    it('rejects missing username/email (400) and maps P2002 to EMAIL_TAKEN / USERNAME_TAKEN (409) (US-ADM-05-AC2, US-MGR-04-AC5)', async () => {
       const missingUsername = await request(app)
         .post('/api/v1/admin/users')
         .set(adminAuth)
@@ -250,77 +325,123 @@ describe('Admin users routes (FR-ADM-04)', () => {
     });
   });
 
-  describe('PATCH /api/v1/admin/users/:id', () => {
-    it('400s malformed ids and 404s unknown users', async () => {
-      await request(app)
-        .patch('/api/v1/admin/users/not-a-uuid')
-        .set(adminAuth)
-        .send({ fullName: 'Test' })
-        .expect(400);
-
-      jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(null);
-      await request(app)
-        .patch(`/api/v1/admin/users/${cashierRow.id}`)
-        .set(adminAuth)
-        .send({ fullName: 'Test' })
-        .expect(404);
-    });
-
-    it('lets CAFE_MANAGER deactivate a cashier and revokes active refresh tokens (US-MGR-04-AC4)', async () => {
-      jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(cashierRow as never);
-      jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
-      jest.spyOn(prisma.user, 'update').mockResolvedValue({
-        ...cashierRow,
-        status: UserStatus.DEACTIVATED,
-      } as never);
-      const revokeSpy = jest
-        .spyOn(prisma.refreshToken, 'updateMany')
-        .mockResolvedValue({ count: 2 });
-
-      const res = await request(app)
-        .patch(`/api/v1/admin/users/${cashierRow.id}`)
-        .set(managerAuth)
-        .send({ status: 'DEACTIVATED' })
-        .expect(200);
-
-      expect(res.body.status).toBe(UserStatus.DEACTIVATED);
-      expect(revokeSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { userId: cashierRow.id, revokedAt: null },
-        }),
-      );
-    });
-
-    it('blocks CAFE_MANAGER from modifying non-cashiers or promoting cashiers (US-MGR-04-AC2)', async () => {
-      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(accountantRow as never);
-      await request(app)
-        .patch(`/api/v1/admin/users/${accountantRow.id}`)
-        .set(managerAuth)
-        .send({ status: 'DEACTIVATED' })
-        .expect(403);
-
-      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(cashierRow as never);
-      await request(app)
-        .patch(`/api/v1/admin/users/${cashierRow.id}`)
-        .set(managerAuth)
-        .send({ role: Role.CAFE_MANAGER })
-        .expect(403);
-    });
-
-    it('blocks updating PARENT accounts and invalid role-identifier switches', async () => {
-      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(parentRow as never);
-      await request(app)
-        .patch(`/api/v1/admin/users/${parentRow.id}`)
-        .set(adminAuth)
-        .send({ fullName: 'Changed' })
-        .expect(403);
-
+  describe('update profile, compatible roles, reactivation, and password reset', () => {
+    it('rejects incompatible role-identifier switches (400) and allows compatible role switches with audit', async () => {
       jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(accountantRow as never);
       await request(app)
         .patch(`/api/v1/admin/users/${accountantRow.id}`)
         .set(adminAuth)
         .send({ role: Role.CASHIER })
         .expect(400);
+
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(cashierRow as never);
+      await request(app)
+        .patch(`/api/v1/admin/users/${cashierRow.id}`)
+        .set(adminAuth)
+        .send({ role: Role.CAFE_MANAGER })
+        .expect(400);
+
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(accountantRow as never);
+      jest
+        .spyOn(prisma.user, 'update')
+        .mockResolvedValueOnce({ ...accountantRow, role: Role.CAFE_MANAGER } as never);
+
+      const promoted = await request(app)
+        .patch(`/api/v1/admin/users/${accountantRow.id}`)
+        .set(adminAuth)
+        .send({ role: Role.CAFE_MANAGER })
+        .expect(200);
+      expect(promoted.body.role).toBe(Role.CAFE_MANAGER);
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'USER_UPDATED',
+            entity: 'User',
+            entityId: accountantRow.id,
+          }),
+        }),
+      );
+    });
+
+    it('reactivates account clearing login lockout without revoking sessions, and password reset hashes + revokes sessions', async () => {
+      // Reactivate -> clears failedLogins & lockedUntil, no refreshToken revocation.
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce({
+        ...accountantRow,
+        status: UserStatus.DEACTIVATED,
+      } as never);
+      const updateSpy = jest
+        .spyOn(prisma.user, 'update')
+        .mockResolvedValueOnce(accountantRow as never);
+      const revokeSpy = jest
+        .spyOn(prisma.refreshToken, 'updateMany')
+        .mockResolvedValue({ count: 1 });
+
+      await request(app)
+        .patch(`/api/v1/admin/users/${accountantRow.id}`)
+        .set(adminAuth)
+        .send({ status: 'ACTIVE' })
+        .expect(200);
+
+      expect(updateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: UserStatus.ACTIVE,
+            failedLogins: 0,
+            lockedUntil: null,
+          }),
+        }),
+      );
+      expect(revokeSpy).not.toHaveBeenCalled();
+
+      // Password reset -> hashes password, clears lockout, and revokes active refresh tokens in $transaction.
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(accountantRow as never);
+      jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
+      updateSpy.mockClear();
+      updateSpy.mockResolvedValueOnce(accountantRow as never);
+
+      await request(app)
+        .patch(`/api/v1/admin/users/${accountantRow.id}`)
+        .set(adminAuth)
+        .send({ password: 'NewPassword99' })
+        .expect(200);
+
+      const resetData = updateSpy.mock.calls[0]?.[0].data as {
+        passwordHash: string;
+        failedLogins: number;
+        lockedUntil: null;
+      };
+      expect(resetData.failedLogins).toBe(0);
+      expect(resetData.lockedUntil).toBeNull();
+      await expect(verifySecret(resetData.passwordHash, 'NewPassword99')).resolves.toBe(true);
+      expect(revokeSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: accountantRow.id, revokedAt: null },
+        }),
+      );
+    });
+  });
+
+  describe('reject malformed IDs, missing users, and PARENT edits', () => {
+    it('400s malformed ids, 404s unknown users, and 403s PARENT accounts', async () => {
+      await request(app)
+        .patch('/api/v1/admin/users/not-a-uuid')
+        .set(adminAuth)
+        .send({ fullName: 'Test' })
+        .expect(400);
+
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(null);
+      await request(app)
+        .patch(`/api/v1/admin/users/${cashierRow.id}`)
+        .set(adminAuth)
+        .send({ fullName: 'Test' })
+        .expect(404);
+
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(parentRow as never);
+      await request(app)
+        .patch(`/api/v1/admin/users/${parentRow.id}`)
+        .set(adminAuth)
+        .send({ fullName: 'Changed' })
+        .expect(403);
     });
   });
 });

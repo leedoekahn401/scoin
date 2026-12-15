@@ -21,9 +21,9 @@ const parentAuth = as('44444444-4444-4444-8444-444444444444', Role.PARENT);
 
 afterEach(() => jest.restoreAllMocks());
 
-describe('Admin audit log routes (FR-AUD-02)', () => {
-  describe('authorization', () => {
-    it('allows only ADMIN to search audit logs (US-ADM-08-AC4)', async () => {
+describe('Admin audit log routes (FR-AUD-01, FR-AUD-02, BR-03)', () => {
+  describe('restrict audit log search to ADMIN only', () => {
+    it('rejects unauthenticated callers (401) and non-ADMIN roles (403) (US-ADM-08-AC4, US-AUTH-01-AC4)', async () => {
       await request(app).get('/api/v1/admin/audit-logs').expect(401);
       await request(app).get('/api/v1/admin/audit-logs').set(parentAuth).expect(403);
       await request(app).get('/api/v1/admin/audit-logs').set(accountantAuth).expect(403);
@@ -31,8 +31,8 @@ describe('Admin audit log routes (FR-AUD-02)', () => {
     });
   });
 
-  describe('GET /api/v1/admin/audit-logs', () => {
-    it('validates actorId, pageSize and Vietnam date range', async () => {
+  describe('validate actorId, pageSize, calendar dates, and from <= to ordering', () => {
+    it('rejects invalid actorId, pageSize > 100, non-existent calendar date, and reversed range with 400', async () => {
       await request(app)
         .get('/api/v1/admin/audit-logs?actorId=not-a-uuid')
         .set(adminAuth)
@@ -40,14 +40,18 @@ describe('Admin audit log routes (FR-AUD-02)', () => {
 
       await request(app).get('/api/v1/admin/audit-logs?pageSize=200').set(adminAuth).expect(400);
 
+      await request(app).get('/api/v1/admin/audit-logs?from=2026-02-30').set(adminAuth).expect(400);
+
       const badRange = await request(app)
         .get('/api/v1/admin/audit-logs?from=2026-03-10&to=2026-03-05')
         .set(adminAuth)
         .expect(400);
       expect(badRange.body.error.code).toBe('VALIDATION_FAILED');
     });
+  });
 
-    it('returns paginated audit logs mapped to wire shape with newest first (US-ADM-08-AC3)', async () => {
+  describe('return newest-first paginated entries with safe JSON and BigInt serialization', () => {
+    it('serializes BigInt id to string, handles system actorId=null, and normalizes primitive/array JSON to null (US-ADM-08-AC3)', async () => {
       const findManySpy = jest.spyOn(prisma.auditLog, 'findMany').mockResolvedValue([
         {
           id: 42n,
@@ -68,7 +72,7 @@ describe('Admin audit log routes (FR-AUD-02)', () => {
           action: 'CONSISTENCY_CHECK',
           entity: 'Wallet',
           entityId: 'all',
-          before: null,
+          before: ['unexpected-array'],
           after: 'primitive-ignored',
           ip: null,
           createdAt: new Date('2026-03-01T19:00:00.000Z'),
@@ -117,8 +121,10 @@ describe('Admin audit log routes (FR-AUD-02)', () => {
         ],
       });
     });
+  });
 
-    it('applies actorId, entity, single action prefix and Vietnam date range filters (US-ADM-08-AC3)', async () => {
+  describe('filter by actorId, entity, single action prefix, and Vietnam date boundaries (BR-03)', () => {
+    it('applies combined filters and supports single-bound from-only / to-only date ranges (US-ADM-08-AC3)', async () => {
       const findManySpy = jest.spyOn(prisma.auditLog, 'findMany').mockResolvedValue([] as never);
       const countSpy = jest.spyOn(prisma.auditLog, 'count').mockResolvedValue(0 as never);
 
@@ -147,14 +153,32 @@ describe('Admin audit log routes (FR-AUD-02)', () => {
         take: 25,
       });
       expect(countSpy).toHaveBeenCalledWith({ where: expectedWhere });
-    });
 
-    it('supports comma-separated action prefixes for grouped filtering', async () => {
+      // Single-bound `from` only -> gte without lt
+      await request(app).get('/api/v1/admin/audit-logs?from=2026-03-05').set(adminAuth).expect(200);
+      expect(findManySpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { createdAt: { gte: new Date('2026-03-05T00:00:00+07:00') } },
+        }),
+      );
+
+      // Single-bound `to` only -> lt next VN midnight without gte
+      await request(app).get('/api/v1/admin/audit-logs?to=2026-03-05').set(adminAuth).expect(200);
+      expect(findManySpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { createdAt: { lt: new Date('2026-03-06T00:00:00+07:00') } },
+        }),
+      );
+    });
+  });
+
+  describe('filter by comma-separated action prefixes for grouped audit tabs', () => {
+    it('trims whitespace, ignores empty entries, and builds case-insensitive OR startsWith filter (US-ADM-08-AC3)', async () => {
       const findManySpy = jest.spyOn(prisma.auditLog, 'findMany').mockResolvedValue([] as never);
       jest.spyOn(prisma.auditLog, 'count').mockResolvedValue(0 as never);
 
       await request(app)
-        .get('/api/v1/admin/audit-logs?action=STUDENT_,PARENT_,student.')
+        .get('/api/v1/admin/audit-logs?action=STUDENT_,%20,%20PARENT_,student.')
         .set(adminAuth)
         .expect(200);
 

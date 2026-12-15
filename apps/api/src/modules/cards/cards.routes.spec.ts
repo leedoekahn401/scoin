@@ -2,6 +2,7 @@ import { CardStatus } from '@prisma/client';
 import { Role } from '@schoolcoin/types';
 import express from 'express';
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { errorHandler } from '../../common/http/error-handler';
 import { config } from '../../config';
@@ -30,9 +31,9 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-describe('Admin cards routes (FR-ADM-02)', () => {
-  describe('authorization', () => {
-    it('rejects unauthenticated callers with 401 and non-ADMIN roles with 403 (US-PAR-08-AC3)', async () => {
+describe('Admin cards routes (FR-ADM-02, BR-12, NFR-SEC-05)', () => {
+  describe('restrict admin card management to ADMIN only', () => {
+    it('rejects unauthenticated callers with 401 and non-ADMIN roles with 403 (US-PAR-08-AC3, US-AUTH-01-AC4)', async () => {
       await request(app).post(`/api/v1/admin/students/${studentId1}/cards`).expect(401);
       await request(app)
         .post(`/api/v1/admin/students/${studentId1}/cards`)
@@ -42,11 +43,16 @@ describe('Admin cards routes (FR-ADM-02)', () => {
         .post(`/api/v1/admin/students/${studentId1}/cards`)
         .set(parentAuth)
         .expect(403);
+      await request(app).post(`/api/v1/admin/cards/${cardId}/lock`).set(managerAuth).expect(403);
+      await request(app)
+        .get(`/api/v1/admin/cards/print?studentIds=${studentId1}`)
+        .set(managerAuth)
+        .expect(403);
     });
   });
 
-  describe('POST /api/v1/admin/students/:id/cards', () => {
-    it('replaces existing non-REPLACED cards and issues a new ACTIVE card (BR-12) (US-ADM-02-AC1, US-ADM-02-AC2)', async () => {
+  describe('issue random ACTIVE card and replace prior cards atomically (BR-12)', () => {
+    it('replaces existing non-REPLACED cards, generates 16-char base32 code, returns 201, and audits (US-ADM-02-AC1, US-ADM-02-AC2)', async () => {
       await request(app).post('/api/v1/admin/students/bad-id/cards').set(adminAuth).expect(400);
 
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce(null);
@@ -103,8 +109,10 @@ describe('Admin cards routes (FR-ADM-02)', () => {
     });
   });
 
-  describe('POST /api/v1/admin/cards/:id/lock', () => {
-    it('locks an ACTIVE card and notifies linked parents in-app and by email, but is idempotent if already LOCKED (US-ADM-02-AC4)', async () => {
+  describe('lock ACTIVE card and notify linked parents idempotently (FR-NOT-03)', () => {
+    it('locks ACTIVE card, audits CARD_LOCKED, notifies in-app + email honoring emailPrefs, and is idempotent on LOCKED/REPLACED (US-ADM-02-AC4)', async () => {
+      await request(app).post('/api/v1/admin/cards/bad-id/lock').set(adminAuth).expect(400);
+
       jest.spyOn(prisma.card, 'findUnique').mockResolvedValueOnce(null);
       await request(app).post(`/api/v1/admin/cards/${cardId}/lock`).set(adminAuth).expect(404);
 
@@ -117,7 +125,7 @@ describe('Admin cards routes (FR-ADM-02)', () => {
         issuedAt,
         issuedById: adminId,
       } as never);
-      jest.spyOn(prisma.card, 'update').mockResolvedValue({
+      const updateSpy = jest.spyOn(prisma.card, 'update').mockResolvedValue({
         id: cardId,
         studentId: studentId1,
         code: 'DEMOKHANG7A1CARD',
@@ -155,46 +163,57 @@ describe('Admin cards routes (FR-ADM-02)', () => {
         'Thẻ của Nguyễn Minh Khang đã bị khóa',
         expect.stringContaining('Nhà trường đã khóa thẻ'),
       );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'CARD_LOCKED',
+            entity: 'Card',
+            entityId: cardId,
+          }),
+        }),
+      );
 
-      // Already LOCKED: returns card without writing duplicate notifications or emails.
+      // Already LOCKED or REPLACED: returns card without updating or sending duplicate alerts.
+      updateSpy.mockClear();
       notifySpy.mockClear();
       mailSpy.mockClear();
-      jest.spyOn(prisma.card, 'findUnique').mockResolvedValueOnce({
-        id: cardId,
-        studentId: studentId1,
-        code: 'DEMOKHANG7A1CARD',
-        status: CardStatus.LOCKED,
-        issuedAt,
-        issuedById: adminId,
-      } as never);
+      for (const nonActiveStatus of [CardStatus.LOCKED, CardStatus.REPLACED]) {
+        jest.spyOn(prisma.card, 'findUnique').mockResolvedValueOnce({
+          id: cardId,
+          studentId: studentId1,
+          code: 'DEMOKHANG7A1CARD',
+          status: nonActiveStatus,
+          issuedAt,
+          issuedById: adminId,
+        } as never);
 
-      const again = await request(app)
-        .post(`/api/v1/admin/cards/${cardId}/lock`)
-        .set(adminAuth)
-        .expect(200);
-      expect(again.body.status).toBe(CardStatus.LOCKED);
+        const res = await request(app)
+          .post(`/api/v1/admin/cards/${cardId}/lock`)
+          .set(adminAuth)
+          .expect(200);
+        expect(res.body.status).toBe(nonActiveStatus);
+      }
+      expect(updateSpy).not.toHaveBeenCalled();
       expect(notifySpy).not.toHaveBeenCalled();
       expect(mailSpy).not.toHaveBeenCalled();
     });
   });
 
-  describe('GET /api/v1/admin/cards/print', () => {
-    it('validates studentIds and returns printable cards in requested order for active cards only (US-ADM-02-AC5)', async () => {
+  describe('return printable card sheets in requested order for active cards only', () => {
+    it('validates studentIds (empty, invalid UUID, >200), deduplicates, filters active cards, and preserves order (US-ADM-02-AC5)', async () => {
       await request(app).get('/api/v1/admin/cards/print').set(adminAuth).expect(400);
       await request(app)
         .get('/api/v1/admin/cards/print?studentIds=not-a-uuid')
         .set(adminAuth)
         .expect(400);
 
+      const tooMany = Array.from({ length: 201 }, () => randomUUID()).join(',');
+      await request(app)
+        .get(`/api/v1/admin/cards/print?studentIds=${tooMany}`)
+        .set(adminAuth)
+        .expect(400);
+
       jest.spyOn(prisma.student, 'findMany').mockResolvedValue([
-        {
-          id: studentId2,
-          fullName: 'Nguyễn Bảo Ngọc',
-          className: '8A2',
-          studentCode: 'HS0002',
-          photoUrl: null,
-          cards: [],
-        },
         {
           id: studentId1,
           fullName: 'Nguyễn Minh Khang',
@@ -203,14 +222,30 @@ describe('Admin cards routes (FR-ADM-02)', () => {
           photoUrl: '/uploads/khang.jpg',
           cards: [{ code: 'DEMOKHANG7A1CARD' }],
         },
+        {
+          id: studentId2,
+          fullName: 'Nguyễn Bảo Ngọc',
+          className: '8A2',
+          studentCode: 'HS0002',
+          photoUrl: null,
+          cards: [{ code: 'DEMONGOC8A2CARDS' }],
+        },
       ] as never);
 
-      const res = await request(app)
-        .get(`/api/v1/admin/cards/print?studentIds=${studentId1},${studentId2}`)
+      // Requested order studentId2 then studentId1 (with duplicate studentId2) must be preserved.
+      const ordered = await request(app)
+        .get(`/api/v1/admin/cards/print?studentIds=${studentId2},${studentId1},${studentId2}`)
         .set(adminAuth)
         .expect(200);
-
-      expect(res.body).toEqual([
+      expect(ordered.body).toEqual([
+        {
+          studentId: studentId2,
+          fullName: 'Nguyễn Bảo Ngọc',
+          className: '8A2',
+          studentCode: 'HS0002',
+          photoUrl: null,
+          cardCode: 'DEMONGOC8A2CARDS',
+        },
         {
           studentId: studentId1,
           fullName: 'Nguyễn Minh Khang',
@@ -220,6 +255,23 @@ describe('Admin cards routes (FR-ADM-02)', () => {
           cardCode: 'DEMOKHANG7A1CARD',
         },
       ]);
+
+      // Students without an ACTIVE card are omitted.
+      jest.spyOn(prisma.student, 'findMany').mockResolvedValueOnce([
+        {
+          id: studentId2,
+          fullName: 'Nguyễn Bảo Ngọc',
+          className: '8A2',
+          studentCode: 'HS0002',
+          photoUrl: null,
+          cards: [],
+        },
+      ] as never);
+      const filtered = await request(app)
+        .get(`/api/v1/admin/cards/print?studentIds=${studentId2}`)
+        .set(adminAuth)
+        .expect(200);
+      expect(filtered.body).toEqual([]);
     });
   });
 });
