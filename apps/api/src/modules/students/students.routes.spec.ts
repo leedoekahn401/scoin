@@ -25,7 +25,7 @@ const studentRow = {
   studentCode: 'HS0001',
   fullName: 'Nguyễn Minh Khang',
   className: '7A1',
-  photoUrl: null,
+  photoUrl: null as string | null,
   active: true,
   pinHash: '$argon2id$hashed',
   pinLockedUntil: null as Date | null,
@@ -44,19 +44,49 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
-  describe('authorization', () => {
-    it('rejects unauthenticated callers with 401 and roles outside the matrix with 403', async () => {
+describe('UC-18: Admin students & PIN routes (FR-ADM-01, FR-ADM-03, FR-WAL-01, BR-14)', () => {
+  describe('UC-18 / AC-1: enforce RBAC including read-only ACCOUNTANT lookup', () => {
+    it('401s unauthenticated, 403s PARENT/CAFE_MANAGER, and gives ACCOUNTANT read-only list/detail access', async () => {
       await request(app).get('/api/v1/admin/students').expect(401);
       await request(app).get('/api/v1/admin/students').set(parentAuth).expect(403);
       await request(app).get('/api/v1/admin/students').set(managerAuth).expect(403);
-      // An accountant may look students up for finance screens, but not manage them.
+
+      // ACCOUNTANT can look up students on finance screens, but cannot mutate or view admin transactions.
+      jest.spyOn(prisma.student, 'findMany').mockResolvedValueOnce([] as never);
+      jest.spyOn(prisma.student, 'count').mockResolvedValueOnce(0);
+      await request(app).get('/api/v1/admin/students').set(accountantAuth).expect(200);
+
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
+        ...studentRow,
+        wallet: { id: walletId, studentId: studentRow.id, balanceCredits: 0 },
+        cards: [],
+        parents: [],
+      } as never);
+      await request(app)
+        .get(`/api/v1/admin/students/${studentRow.id}`)
+        .set(accountantAuth)
+        .expect(200);
+
       await request(app).post('/api/v1/admin/students').set(accountantAuth).send({}).expect(403);
+      await request(app)
+        .patch(`/api/v1/admin/students/${studentRow.id}`)
+        .set(accountantAuth)
+        .send({ fullName: 'Blocked' })
+        .expect(403);
+      await request(app)
+        .put(`/api/v1/admin/students/${studentRow.id}/pin`)
+        .set(accountantAuth)
+        .send({ pin: '1234' })
+        .expect(403);
+      await request(app)
+        .get(`/api/v1/admin/students/${studentRow.id}/transactions`)
+        .set(accountantAuth)
+        .expect(403);
     });
   });
 
-  describe('GET /api/v1/admin/students', () => {
-    it('lists paginated students with balance, cardStatus, parentCount and filters', async () => {
+  describe('UC-18 / AC-2: list paginated students with filters and computed summaries', () => {
+    it('GET /api/v1/admin/students returns balanceCredits, cardStatus, hasPin and parentCount', async () => {
       const findMany = jest.spyOn(prisma.student, 'findMany').mockResolvedValue([
         {
           ...studentRow,
@@ -107,8 +137,14 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
     });
   });
 
-  describe('POST /api/v1/admin/students', () => {
-    it('creates a student with a 0-credit wallet and maps duplicate studentCode to 409', async () => {
+  describe('UC-18 / AC-3: create student with 0-credit wallet and reject duplicates (FR-WAL-01)', () => {
+    it('validates input, uppercases studentCode, creates nested wallet, audits, and maps P2002 to 409', async () => {
+      await request(app)
+        .post('/api/v1/admin/students')
+        .set(adminAuth)
+        .send({ studentCode: '', fullName: 'Thiếu mã', className: '7A1' })
+        .expect(400);
+
       const createSpy = jest
         .spyOn(prisma.student, 'create')
         .mockResolvedValueOnce({ ...studentRow, pinHash: null } as never);
@@ -139,6 +175,15 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
           }),
         }),
       );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'STUDENT_CREATED',
+            entity: 'Student',
+            entityId: studentRow.id,
+          }),
+        }),
+      );
 
       const p2002 = new Prisma.PrismaClientKnownRequestError('Unique constraint', {
         code: 'P2002',
@@ -156,8 +201,8 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
     });
   });
 
-  describe('POST /api/v1/admin/students/import', () => {
-    it('skips header row and returns per-row results', async () => {
+  describe('UC-18 / AC-4: import students from CSV with header skipping and per-row error reporting', () => {
+    it('skips English/Vietnamese headers and blank lines, handles CRLF, reports per-row errors, and audits', async () => {
       const p2002 = new Prisma.PrismaClientKnownRequestError('Unique constraint', {
         code: 'P2002',
         clientVersion: '6.19.3',
@@ -166,14 +211,16 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
       jest
         .spyOn(prisma.student, 'create')
         .mockResolvedValueOnce({ ...studentRow, studentCode: 'HS0010', pinHash: null } as never)
-        .mockRejectedValueOnce(p2002);
+        .mockRejectedValueOnce(p2002)
+        .mockResolvedValueOnce({ ...studentRow, studentCode: 'HS0012', pinHash: null } as never);
 
       const csv = [
         'studentCode,fullName,className,photoUrl',
         'hs0010,Lê Văn Mới,7A1',
+        '',
         'HS0001,Trùng Mã,7A1',
         'HS0011,,7A1',
-      ].join('\n');
+      ].join('\r\n');
 
       const res = await request(app)
         .post('/api/v1/admin/students/import')
@@ -185,15 +232,34 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
         created: 1,
         rows: [
           { line: 2, studentCode: 'HS0010', ok: true },
-          { line: 3, studentCode: 'HS0001', ok: false, error: 'Student code already exists' },
-          { line: 4, studentCode: 'HS0011', ok: false, error: expect.any(String) },
+          { line: 4, studentCode: 'HS0001', ok: false, error: 'Student code already exists' },
+          { line: 5, studentCode: 'HS0011', ok: false, error: expect.any(String) },
         ],
+      });
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'STUDENTS_IMPORTED',
+            entity: 'Student',
+          }),
+        }),
+      );
+
+      // Vietnamese header row is also skipped cleanly.
+      const vnRes = await request(app)
+        .post('/api/v1/admin/students/import')
+        .set(adminAuth)
+        .send({ csv: 'Mã học sinh,Họ và tên,Lớp\nhs0012,Phạm Thị Hoa,6A1' })
+        .expect(201);
+      expect(vnRes.body).toEqual({
+        created: 1,
+        rows: [{ line: 2, studentCode: 'HS0012', ok: true }],
       });
     });
   });
 
-  describe('GET /api/v1/admin/students/:id & /transactions', () => {
-    it('returns student detail with wallet, cards, and parents', async () => {
+  describe('UC-18 / AC-5: view student detail and paginated admin wallet transaction history', () => {
+    it('returns student detail with wallet, cards and parents, and handles 400/404', async () => {
       await request(app).get('/api/v1/admin/students/bad-id').set(adminAuth).expect(400);
 
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce(null);
@@ -241,12 +307,19 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
       });
     });
 
-    it('returns paginated wallet transactions with order items and BigInt ids as strings', async () => {
+    it('returns paginated transactions with BigInt string ids, order snapshots, SePay actor fallback, and 404 when missing', async () => {
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce(null);
+      await request(app)
+        .get(`/api/v1/admin/students/${studentRow.id}/transactions`)
+        .set(adminAuth)
+        .expect(404);
+
       jest
         .spyOn(prisma.student, 'findUnique')
-        .mockResolvedValue({ wallet: { id: walletId } } as never);
+        .mockResolvedValueOnce({ wallet: { id: walletId } } as never);
       const createdAt = new Date('2026-01-10T03:00:00.000Z');
       const orderId = 'eeee5555-5555-4555-8555-555555555555';
+      const topUpId = 'ffff6666-6666-4666-8666-666666666666';
       jest.spyOn(prisma.ledgerEntry, 'findMany').mockResolvedValue([
         {
           id: 42n,
@@ -263,8 +336,23 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
             actor: { fullName: 'Phạm Văn Thu' },
           },
         },
+        {
+          id: 41n,
+          walletId,
+          amountCredits: 100,
+          balanceAfter: 100,
+          createdAt,
+          transaction: {
+            type: LedgerType.TOPUP_SEPAY,
+            refType: 'TOP_UP',
+            refId: topUpId,
+            actorId: null,
+            note: null,
+            actor: null,
+          },
+        },
       ] as never);
-      jest.spyOn(prisma.ledgerEntry, 'count').mockResolvedValue(1);
+      jest.spyOn(prisma.ledgerEntry, 'count').mockResolvedValue(2);
       jest.spyOn(prisma.orderItem, 'findMany').mockResolvedValue([
         {
           id: 'item-1',
@@ -306,16 +394,36 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
               },
             ],
           },
+          {
+            id: '41',
+            walletId,
+            type: LedgerType.TOPUP_SEPAY,
+            amountCredits: 100,
+            balanceAfter: 100,
+            refType: 'TOP_UP',
+            refId: topUpId,
+            actorId: null,
+            note: null,
+            createdAt: createdAt.toISOString(),
+            actorName: 'SePay',
+          },
         ],
         page: 1,
         pageSize: 20,
-        total: 1,
+        total: 2,
       });
     });
   });
 
-  describe('PATCH /api/v1/admin/students/:id & PUT /pin', () => {
-    it('enforces BR-14 (balance must be 0 to deactivate)', async () => {
+  describe('UC-18 / AC-6: update student profile and enforce BR-14 zero-balance deactivation', () => {
+    it('blocks deactivation when balance != 0 (422), allows deactivation at 0 balance, and audits', async () => {
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce(null);
+      await request(app)
+        .patch(`/api/v1/admin/students/${studentRow.id}`)
+        .set(adminAuth)
+        .send({ fullName: 'Missing' })
+        .expect(404);
+
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
         ...studentRow,
         wallet: { balanceCredits: 25 },
@@ -345,16 +453,82 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
         .send({ active: false })
         .expect(200);
       expect(ok.body.active).toBe(false);
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'STUDENT_UPDATED',
+            entity: 'Student',
+            entityId: studentRow.id,
+          }),
+        }),
+      );
     });
 
-    it('hashes the 4-digit PIN, clears lockout, and returns 204', async () => {
+    it('updates profile/reactivation and maps duplicate studentCode on update to 409 STUDENT_CODE_TAKEN', async () => {
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
+        ...studentRow,
+        active: false,
+        wallet: { balanceCredits: 0 },
+      } as never);
+      const updateSpy = jest
+        .spyOn(prisma.student, 'update')
+        .mockResolvedValueOnce({ ...studentRow, studentCode: 'HS0099', active: true } as never);
+
+      const reactivated = await request(app)
+        .patch(`/api/v1/admin/students/${studentRow.id}`)
+        .set(adminAuth)
+        .send({ studentCode: 'hs0099', active: true, photoUrl: '' })
+        .expect(200);
+      expect(reactivated.body).toMatchObject({ studentCode: 'HS0099', active: true });
+      expect(updateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ studentCode: 'HS0099', active: true, photoUrl: null }),
+        }),
+      );
+
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
+        ...studentRow,
+        wallet: { balanceCredits: 50 },
+      } as never);
+      const p2002 = new Prisma.PrismaClientKnownRequestError('Unique constraint', {
+        code: 'P2002',
+        clientVersion: '6.19.3',
+        meta: { target: ['studentCode'] },
+      });
+      jest.spyOn(prisma.student, 'update').mockRejectedValueOnce(p2002);
+
+      const conflictRes = await request(app)
+        .patch(`/api/v1/admin/students/${studentRow.id}`)
+        .set(adminAuth)
+        .send({ studentCode: 'HS0002' })
+        .expect(409);
+      expect(conflictRes.body.error.code).toBe('STUDENT_CODE_TAKEN');
+    });
+  });
+
+  describe('UC-18 / AC-7: set or reset 4-digit PIN with Argon2id hashing and lockout clearing (FR-ADM-03)', () => {
+    it('rejects non-4-digit PIN (400), 404s unknown student, hashes PIN, clears lockout, returns 204, and audits', async () => {
       await request(app)
         .put(`/api/v1/admin/students/${studentRow.id}/pin`)
         .set(adminAuth)
         .send({ pin: '12ab' })
         .expect(400);
+      await request(app)
+        .put(`/api/v1/admin/students/${studentRow.id}/pin`)
+        .set(adminAuth)
+        .send({ pin: '123' })
+        .expect(400);
 
-      jest.spyOn(prisma.student, 'findUnique').mockResolvedValue({ id: studentRow.id } as never);
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce(null);
+      await request(app)
+        .put(`/api/v1/admin/students/${studentRow.id}/pin`)
+        .set(adminAuth)
+        .send({ pin: '4321' })
+        .expect(404);
+
+      jest
+        .spyOn(prisma.student, 'findUnique')
+        .mockResolvedValueOnce({ id: studentRow.id } as never);
       const updateSpy = jest.spyOn(prisma.student, 'update').mockResolvedValue(studentRow as never);
 
       await request(app)
@@ -371,6 +545,15 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
       expect(data.pinFailedCount).toBe(0);
       expect(data.pinLockedUntil).toBeNull();
       await expect(verifySecret(data.pinHash, '4321')).resolves.toBe(true);
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'PIN_SET',
+            entity: 'Student',
+            entityId: studentRow.id,
+          }),
+        }),
+      );
     });
   });
 });

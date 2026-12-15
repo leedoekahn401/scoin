@@ -3,6 +3,7 @@
 | Doc                                              | Read it when                                                  |
 | ------------------------------------------------ | ------------------------------------------------------------- |
 | [SRS v1.1](srs/schoolcoin-srs-v1.1.md)           | you need the exact requirement (source of truth)              |
+| [Use-case specs](../specs/README.md)             | you want SDD Given/When/Then acceptance criteria & test links |
 | [User stories](user-stories.md)                  | you want the requirements per role, with acceptance criteria  |
 | [Backlog](backlog.md)                            | you want to know who builds what in which sprint              |
 | [Architecture decisions](adr/)                   | you wonder why something is built the way it is               |

@@ -26,15 +26,18 @@ const studentId = 'bbbb2222-2222-4222-8222-222222222222';
 
 afterEach(() => jest.restoreAllMocks());
 
-describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
-  describe('HTTP routes (FR-NOT-01)', () => {
-    it('rejects unauthenticated callers with 401 and non-PARENT roles with 403', async () => {
+describe('UC-NOT: Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
+  describe('UC-NOT / AC-1: restrict notification endpoints to PARENT only', () => {
+    it('rejects unauthenticated callers with 401 and ADMIN/CASHIER with 403', async () => {
       await request(app).get('/api/v1/notifications').expect(401);
       await request(app).get('/api/v1/notifications').set(adminAuth).expect(403);
       await request(app).get('/api/v1/notifications').set(cashierAuth).expect(403);
+      await request(app).post('/api/v1/notifications/read-all').set(adminAuth).expect(403);
     });
+  });
 
-    it('GET /api/v1/notifications lists notifications with unreadCount', async () => {
+  describe('UC-NOT / AC-2: list recent notifications newest-first with total unreadCount (FR-NOT-01)', () => {
+    it('GET /api/v1/notifications returns formatted notifications and unreadCount', async () => {
       const createdAt = new Date('2026-03-01T02:00:00.000Z');
       jest.spyOn(prisma.notification, 'findMany').mockResolvedValue([
         {
@@ -69,8 +72,10 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
         unreadCount: 3,
       });
     });
+  });
 
-    it('PATCH /api/v1/notifications/:id/read marks own notification read and 404s others', async () => {
+  describe('UC-NOT / AC-3: mark single or all notifications read with ownership and idempotency', () => {
+    it('PATCH /notifications/:id/read validates UUID, 404s unowned/missing, updates unread once, and is idempotent', async () => {
       await request(app).patch('/api/v1/notifications/bad-id/read').set(parentAuth).expect(400);
 
       jest.spyOn(prisma.notification, 'findUnique').mockResolvedValueOnce(null);
@@ -104,7 +109,7 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
       expect(updateSpy).not.toHaveBeenCalled();
     });
 
-    it('POST /api/v1/notifications/read-all marks all unread notifications read', async () => {
+    it('POST /api/v1/notifications/read-all marks all unread notifications for the signed-in parent', async () => {
       const updateManySpy = jest
         .spyOn(prisma.notification, 'updateMany')
         .mockResolvedValue({ count: 4 });
@@ -117,8 +122,8 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
     });
   });
 
-  describe('Alert delivery and email templates (FR-NOT-02..04)', () => {
-    it('checkLowBalance alerts once in-app + email, respects emailPrefs, and re-arms on recovery', async () => {
+  describe('UC-NOT / AC-4: edge-triggered low-balance alert and re-arm on recovery (FR-NOT-02)', () => {
+    it('alerts once in-app + email honoring emailPrefs, stays quiet on repeated low balance/null threshold/lost race, and re-arms at >= threshold', async () => {
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
         fullName: 'Khang <7A1>',
         lowBalanceThreshold: 20,
@@ -131,7 +136,9 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
           },
         ],
       } as never);
-      jest.spyOn(prisma.student, 'updateMany').mockResolvedValueOnce({ count: 1 });
+      const updateManySpy = jest
+        .spyOn(prisma.student, 'updateMany')
+        .mockResolvedValueOnce({ count: 1 });
       const inAppSpy = jest
         .spyOn(prisma.notification, 'createMany')
         .mockResolvedValue({ count: 2 });
@@ -147,7 +154,8 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
       expect(html).toContain('15 xu');
       expect(html).not.toContain('<7A1>');
 
-      // Recovery back to >= threshold re-arms lowBalanceAlerted without sending an alert.
+      // Repeated purchase while already alerted -> no update, no alert.
+      updateManySpy.mockClear();
       inAppSpy.mockClear();
       mailSpy.mockClear();
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
@@ -156,33 +164,97 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
         lowBalanceAlerted: true,
         parents: [{ parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } }],
       } as never);
-      const rearmSpy = jest.spyOn(prisma.student, 'updateMany').mockResolvedValueOnce({ count: 1 });
+      await notificationsService.checkLowBalance(studentId, 10);
+      expect(updateManySpy).not.toHaveBeenCalled();
+      expect(inAppSpy).not.toHaveBeenCalled();
 
-      await notificationsService.checkLowBalance(studentId, 50);
-      expect(rearmSpy).toHaveBeenCalledWith({
+      // Threshold disabled (null) -> no-op.
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
+        fullName: 'Khang',
+        lowBalanceThreshold: null,
+        lowBalanceAlerted: false,
+        parents: [{ parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } }],
+      } as never);
+      await notificationsService.checkLowBalance(studentId, 0);
+      expect(updateManySpy).not.toHaveBeenCalled();
+
+      // Concurrent race condition (updateMany count === 0) -> no duplicate alert.
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
+        fullName: 'Khang',
+        lowBalanceThreshold: 20,
+        lowBalanceAlerted: false,
+        parents: [{ parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } }],
+      } as never);
+      updateManySpy.mockResolvedValueOnce({ count: 0 });
+      await notificationsService.checkLowBalance(studentId, 5);
+      expect(inAppSpy).not.toHaveBeenCalled();
+      expect(mailSpy).not.toHaveBeenCalled();
+
+      // Recovery at exact boundary (balance === threshold) re-arms without sending an alert.
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
+        fullName: 'Khang',
+        lowBalanceThreshold: 20,
+        lowBalanceAlerted: true,
+        parents: [{ parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } }],
+      } as never);
+      updateManySpy.mockResolvedValueOnce({ count: 1 });
+
+      await notificationsService.checkLowBalance(studentId, 20);
+      expect(updateManySpy).toHaveBeenLastCalledWith({
         where: { id: studentId, lowBalanceThreshold: 20, lowBalanceAlerted: true },
         data: { lowBalanceAlerted: false },
       });
       expect(inAppSpy).not.toHaveBeenCalled();
       expect(mailSpy).not.toHaveBeenCalled();
     });
+  });
 
-    it('renders and delivers emailNewRequest, topUpPaid, and cardLocked templates', async () => {
-      const mailSpy = jest.spyOn(mailService, 'send').mockResolvedValue();
-      jest.spyOn(prisma.notification, 'createMany').mockResolvedValue({ count: 1 });
+  describe('UC-NOT / AC-5: deliver NEW_REQUEST, TOPUP_PAID, and CARD_LOCKED honoring emailPrefs & best-effort SMTP', () => {
+    it('writes in-app notices for newRequest and delivers emailNewRequest with note fallback, opt-out, and SMTP resilience', async () => {
+      const txCreateMany = jest.fn().mockResolvedValue({ count: 2 });
+      const fakeTx = { notification: { createMany: txCreateMany } } as never;
 
-      // 1. emailNewRequest
+      await notificationsService.newRequest(fakeTx, [parentId, otherParentId], {
+        id: 'req-1',
+        studentId,
+        amountCredits: 50,
+        student: { fullName: 'Nguyễn Minh Khang' },
+      } as never);
+      expect(txCreateMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            userId: parentId,
+            type: NotificationType.NEW_REQUEST,
+            data: { requestId: 'req-1', studentId },
+          }),
+          expect.objectContaining({
+            userId: otherParentId,
+            type: NotificationType.NEW_REQUEST,
+          }),
+        ],
+      });
+
+      const mailSpy = jest
+        .spyOn(mailService, 'send')
+        .mockResolvedValueOnce()
+        .mockRejectedValueOnce(new Error('SMTP timeout'));
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
       jest
         .spyOn(prisma.parentStudent, 'findMany')
         .mockResolvedValueOnce([
           { parent: { email: 'p1@schoolcoin.local', emailPrefs: { NEW_REQUEST: true } } },
+          { parent: { email: 'p2@schoolcoin.local', emailPrefs: { NEW_REQUEST: false } } },
+          { parent: { email: null, emailPrefs: null } },
+          { parent: { email: 'p3@schoolcoin.local', emailPrefs: null } },
         ] as never);
+
       await notificationsService.emailNewRequest({
         id: 'req-1',
         studentId,
         studentName: 'Nguyễn Minh Khang',
         amountCredits: 50,
-        note: 'Con mua cơm trưa',
+        note: null,
         status: 'PENDING',
         decidedById: null,
         decidedByName: null,
@@ -192,11 +264,20 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
         createdAt: new Date().toISOString(),
         topUpId: null,
       });
-      expect(mailSpy).toHaveBeenCalledTimes(1);
-      expect(mailSpy.mock.calls[0]![2]).toContain('Con mua cơm trưa');
 
-      // 2. topUpPaid (also triggers checkLowBalance when balanceAfter is provided)
-      mailSpy.mockClear();
+      expect(mailSpy).toHaveBeenCalledTimes(2);
+      expect(mailSpy.mock.calls[0]![0]).toBe('p1@schoolcoin.local');
+      expect(mailSpy.mock.calls[0]![2]).toContain('Không có lời nhắn kèm theo.');
+      expect(errorSpy).toHaveBeenCalledWith('[notifications] Could not send NEW_REQUEST email');
+    });
+
+    it('delivers topUpPaid and cardLocked in-app notices while honoring emailPrefs opt-outs', async () => {
+      const mailSpy = jest.spyOn(mailService, 'send').mockResolvedValue();
+      const inAppSpy = jest
+        .spyOn(prisma.notification, 'createMany')
+        .mockResolvedValue({ count: 2 });
+
+      // topUpPaid with balanceAfter triggers checkLowBalance and honors TOPUP_PAID opt-out.
       jest
         .spyOn(prisma.student, 'findUnique')
         .mockResolvedValueOnce({
@@ -207,7 +288,13 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
         } as never)
         .mockResolvedValueOnce({
           fullName: 'Nguyễn Minh Khang',
-          parents: [{ parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } }],
+          parents: [
+            { parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } },
+            {
+              parentId: otherParentId,
+              parent: { email: 'p2@schoolcoin.local', emailPrefs: { TOPUP_PAID: false } },
+            },
+          ],
         } as never);
       await notificationsService.topUpPaid({
         studentId,
@@ -215,22 +302,32 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
         balanceAfter: 120,
         topUpId: 'topup-1',
       });
+      expect(inAppSpy).toHaveBeenCalledTimes(1);
       expect(mailSpy).toHaveBeenCalledTimes(1);
+      expect(mailSpy.mock.calls[0]![0]).toBe('p1@schoolcoin.local');
       expect(mailSpy.mock.calls[0]![2]).toContain('100 xu');
 
-      // 3. cardLocked
+      // cardLocked with omitted reasonText uses default copy and honors CARD_LOCKED opt-out.
       mailSpy.mockClear();
+      inAppSpy.mockClear();
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
         fullName: 'Nguyễn Minh Khang',
-        parents: [{ parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } }],
+        parents: [
+          { parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } },
+          {
+            parentId: otherParentId,
+            parent: { email: 'p2@schoolcoin.local', emailPrefs: { CARD_LOCKED: false } },
+          },
+        ],
       } as never);
       await notificationsService.cardLocked({
         studentId,
         cardId: 'card-1',
-        reasonText: 'Phụ huynh báo mất thẻ.',
       });
+      expect(inAppSpy).toHaveBeenCalledTimes(1);
       expect(mailSpy).toHaveBeenCalledTimes(1);
-      expect(mailSpy.mock.calls[0]![2]).toContain('Phụ huynh báo mất thẻ.');
+      expect(mailSpy.mock.calls[0]![0]).toBe('p1@schoolcoin.local');
+      expect(mailSpy.mock.calls[0]![2]).toContain('Thẻ học sinh đã được khóa để đảm bảo an toàn.');
     });
   });
 });
