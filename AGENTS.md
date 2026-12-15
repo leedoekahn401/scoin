@@ -2,6 +2,14 @@
 
 Applies to every AI coding agent (Kiro, Claude Code, Cursor, opencode, Copilot…) and to humans working in this repo.
 
+## Spec-driven development
+
+For behavior changes, bug fixes, and refactors, read and follow the [SDD protocol](docs/sdd-protocol.md) by default.
+
+- Before editing code, find the relevant requirements and define observable acceptance criteria. For refactors, capture the behavior to preserve.
+- If a missing or conflicting business rule changes the expected outcome, ask for that decision and continue independent work.
+- Verify each criterion within the requested scope. Report the evidence and any gaps. Mark implementation complete only when all required criteria and checks pass.
+
 ## Front-end (`apps/pos`, `apps/parent`, `apps/kiosk`, `apps/admin`, `packages/ui`)
 
 Before writing or changing any UI, read:

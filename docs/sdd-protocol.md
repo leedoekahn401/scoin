@@ -1,0 +1,62 @@
+# Spec-driven development protocol for coding agents
+
+Apply this protocol under [AGENTS.md](../AGENTS.md). Start from the requested outcome. Derive the acceptance criteria (AC), implementation scope, and verification steps yourself.
+
+## 1. Determine scope
+
+- **Review only** — Inspect the relevant evidence within the user's limits. Report findings and gaps. Stop before editing.
+- **Plan only** — Complete steps 2 and 3. Return the proposed change, checks, and unresolved decisions.
+- **Implement** — Complete all steps. For a trivial edit, a single expected outcome and a direct check suffice.
+
+Keep the working notes in the current task unless the change calls for a persistent spec update. Reuse existing IDs and artifacts.
+
+## 2. Establish expected behavior before editing
+
+Find the relevant rule or use case in [SRS v1.1](srs/schoolcoin-srs-v1.1.md). Consult [user stories](user-stories.md) for scenarios and [ADRs](adr/) for technical decisions. Inspect the affected entry point, contracts, implementation, and tests. Keep observed behavior distinct from required behavior.
+
+- **New or changed behavior** — State who needs the change, why, and which outcomes differ from the current spec. Record the agreed change before implementing it.
+- **Bug fix** — Identify the violated rule and reproduce the failure. Use the same check before and after the fix.
+- **Refactor** — Capture current inputs, outputs, and side effects before editing. Use existing tests or add a characterization test where coverage is missing. Keep business rule changes separate.
+
+If a missing or conflicting rule changes the expected outcome, present one concrete input and the competing outcomes. Ask for the decision and pause only the dependent work. Resolve reversible technical choices using repository conventions.
+
+## 3. Define criteria and checks
+
+For each affected behavior, fill in one line before choosing an implementation.
+
+```text
+<requirement ID> / <AC ID> | Given <state>, when <action>, then <observable result> | <check>
+```
+
+Cover relevant boundaries, failure paths, and effects that must never occur. Specify units and thresholds. For performance criteria, include the load and measurement conditions.
+
+Trace each AC from the normal entry point to the component that owns the rule. Identify affected callers, stored data, permissions, and transaction boundaries. Choose a check that would fail if the rule were violated. Inspect existing assertions before adding tests.
+
+## 4. Implement and verify
+
+1. Read the area-specific guidance linked from AGENTS.md. Make the smallest independently verifiable change.
+2. Run the targeted check, then affected regression tests and required repository checks. For frontend changes, run `pnpm lint:design`, `pnpm lint`, and `pnpm typecheck`.
+3. Review the diff in both directions. Map each behavior change to an AC and each AC to evidence on the current revision.
+4. If a check fails, identify the cause, fix it within scope, and rerun affected checks. Change an expected result only when the governing rule supports it. Revisit dependent criteria when that rule changes.
+
+When handing off work, include the spec reference, assigned ACs, permitted scope, decisions, evidence, and open questions. The coordinating agent verifies behavior across component boundaries.
+
+## 5. Report the outcome
+
+Use one status per AC. Group criteria that share evidence.
+
+- **PASS** — The check ran and demonstrated every expected effect. Cite the test or steps and observed result.
+- **FAIL** — The observed result contradicts the criterion. Give the expected and actual results and reproduction steps.
+- **UNVERIFIED** — Evidence is missing or partial. State what remains unknown and which check would resolve it.
+
+Report the number of passing criteria, required check results, and remaining risks. Mark implementation complete only when every required AC and mandatory check passes. For an accepted rule change, update the governing spec and link the decision, implementation, and tests.
+
+## Example: a lost POS charge response
+
+For [UC-08, flow 6b](srs/schoolcoin-srs-v1.1.md#uc-08-charge-an-order-at-the-pos) and NFR-REL-02, start with 100 credits. Commit a 30-credit charge with key K, drop the response, then retry the same purchase.
+
+- **AC-1** — Capture both requests from the [POS](<../apps/pos/src/app/(app)/page.tsx>). Verify both carry K.
+- **AC-2** — Verify same-key requests return one order ID and leave 70 credits, including concurrent retries.
+- **AC-3** — Verify one PURCHASE transaction with entries of -30 and +30 credits under [ADR 0006](adr/0006-double-entry-ledger.md).
+
+The [existing service test](../apps/api/test/pos.e2e-spec.ts) supplies K directly and checks the order ID and balance. A passing run supports AC-2. AC-1 and AC-3 remain UNVERIFIED until the outgoing requests and ledger entries are checked.
