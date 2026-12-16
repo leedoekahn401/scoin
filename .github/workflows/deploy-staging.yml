@@ -1,8 +1,8 @@
 name: Deploy staging
 
+# Manual only: there is no staging host yet, so a run on every push could only fail.
+# Add `push: branches: [main]` back with the hosting target below.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
