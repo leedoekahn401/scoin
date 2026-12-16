@@ -1,4 +1,4 @@
-import { LedgerType, TopUpStatus } from '@prisma/client';
+import { LedgerType, TopUpStatus, type Prisma } from '@prisma/client';
 import type { Role } from '@schoolcoin/types';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
@@ -201,6 +201,45 @@ describe('Top-up with the mock payment provider', () => {
       .send({ amountVnd: 1_000, content: 'x' })
       .expect(401);
   });
+
+  it.each([
+    { label: 'the default', min: 10, max: 2000, minutes: 30 },
+    { label: 'changed', min: 20, max: 100, minutes: 5 },
+  ])(
+    'applies $label top-up limits and expiry from the settings (BR-07, BR-08, FR-ADM-05)',
+    async ({ min, max, minutes }) => {
+      const wanted = { topupMinCredits: min, topupMaxCredits: max, topupExpiryMinutes: minutes };
+      const before = await prisma.setting.findMany({ where: { key: { in: Object.keys(wanted) } } });
+      const save = (key: string, value: Prisma.InputJsonValue) =>
+        prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+      const post = (amountCredits: number) =>
+        request(app)
+          .post('/api/v1/parent/topups')
+          .set(asParent())
+          .send({ studentId, amountCredits });
+
+      try {
+        for (const [key, value] of Object.entries(wanted)) await save(key, value);
+
+        for (const amount of [min - 1, max + 1]) {
+          const refused = await post(amount).expect(422);
+          expect(refused.body.error).toMatchObject({
+            code: 'TOPUP_AMOUNT_OUT_OF_RANGE',
+            details: { min, max },
+          });
+        }
+        for (const amount of [min, max]) {
+          const started = Date.now();
+          const res = await post(amount).expect(201);
+          const expiresAt = Date.parse(res.body.expiresAt);
+          expect(expiresAt).toBeGreaterThanOrEqual(started + minutes * 60_000);
+          expect(expiresAt).toBeLessThanOrEqual(Date.now() + minutes * 60_000);
+        }
+      } finally {
+        for (const row of before) await save(row.key, row.value as Prisma.InputJsonValue);
+      }
+    },
+  );
 
   it('keeps the books balanced after all of the above', async () => {
     await expect(ledgerService.checkConsistency()).resolves.toEqual({

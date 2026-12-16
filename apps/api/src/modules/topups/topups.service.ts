@@ -1,13 +1,12 @@
 import { LedgerType, TopUpStatus, type Prisma, type PrismaClient } from '@prisma/client';
-import {
-  RULES,
-  type CashTopUpDto,
-  type CashTopUpReceipt,
-  type CreateTopUpDto,
-  type TopUp,
-  type TopUpCheckout,
-  type TopUpEvent,
-  type TopUpReviewItem,
+import type {
+  CashTopUpDto,
+  CashTopUpReceipt,
+  CreateTopUpDto,
+  TopUp,
+  TopUpCheckout,
+  TopUpEvent,
+  TopUpReviewItem,
 } from '@schoolcoin/types';
 import {
   ensureFound,
@@ -24,6 +23,7 @@ import {
 } from '../notifications/notifications.service';
 import { paymentProvider } from '../payments/payments.service';
 import type { PaymentProvider } from '../payments/payment-provider';
+import { settingsService, type SettingsService } from '../settings/settings.service';
 import { walletService, type WalletService } from '../wallet/wallet.service';
 
 /** FR-TOP-10: how many recent top-ups the parent app shows. */
@@ -38,12 +38,17 @@ export class TopupsService {
     private readonly prisma: PrismaClient,
     private readonly payments: PaymentProvider,
     private readonly wallets: WalletService,
+    private readonly settings: SettingsService,
     private readonly notifications: NotificationsService,
   ) {}
 
-  /** FR-TOP-01, 02: a PENDING top-up with a unique payment code, valid for 30 minutes. */
+  /** FR-TOP-01, 02: a PENDING top-up with a unique payment code; limits and expiry are settings (FR-ADM-05). */
   async create(parentId: string, dto: CreateTopUpDto): Promise<TopUpCheckout> {
-    const { TOPUP_MIN_CREDITS: min, TOPUP_MAX_CREDITS: max } = RULES;
+    const {
+      topUpMinCredits: min,
+      topUpMaxCredits: max,
+      topUpExpiryMinutes,
+    } = await this.settings.getPublic();
     if (dto.amountCredits < min || dto.amountCredits > max) {
       throw ruleViolation('TOPUP_AMOUNT_OUT_OF_RANGE', `Top-ups are ${min}–${max} credits`, {
         min,
@@ -60,7 +65,7 @@ export class TopupsService {
       );
     }
 
-    const expiresAt = new Date(Date.now() + RULES.TOPUP_EXPIRY_MINUTES * 60_000);
+    const expiresAt = new Date(Date.now() + topUpExpiryMinutes * 60_000);
     // Payment codes are random; retry the rare collision with an existing one.
     for (let attempt = 0; ; attempt++) {
       try {
@@ -265,5 +270,6 @@ export const topupsService = new TopupsService(
   prisma,
   paymentProvider,
   walletService,
+  settingsService,
   notificationsService,
 );
