@@ -44,8 +44,8 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
-  describe('authorization', () => {
-    it('rejects unauthenticated callers with 401 and non-ADMIN roles with 403', async () => {
+  describe('restrict family management endpoints to ADMIN only', () => {
+    it('rejects unauthenticated callers with 401 and non-ADMIN roles with 403 (US-AUTH-01-AC4)', async () => {
       await request(app).post('/api/v1/admin/parents').send({}).expect(401);
       await request(app).post('/api/v1/admin/parents').set(parentAuth).send({}).expect(403);
       await request(app).post('/api/v1/admin/parents').set(managerAuth).send({}).expect(403);
@@ -61,22 +61,8 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
     });
   });
 
-  describe('POST /api/v1/admin/parents (FR-FAM-01)', () => {
-    it('validates body fields', async () => {
-      await request(app)
-        .post('/api/v1/admin/parents')
-        .set(adminAuth)
-        .send({ fullName: 'Test', email: 'not-an-email', studentIds: [studentId1] })
-        .expect(400);
-
-      await request(app)
-        .post('/api/v1/admin/parents')
-        .set(adminAuth)
-        .send({ fullName: 'Test', email: 'ok@schoolcoin.local', studentIds: [] })
-        .expect(400);
-    });
-
-    it('creates a preset parent, stores a 12-hour setup token, links students and sends email (US-ADM-04-AC1, US-AUTH-02-AC1)', async () => {
+  describe('create preset parent with 12h setup token, HTML-escaped email, and best-effort mail (FR-FAM-01)', () => {
+    it('deduplicates studentIds, hashes 12h token, escapes HTML in email, audits, and succeeds if SMTP fails (US-ADM-04-AC1, US-AUTH-02-AC1)', async () => {
       jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
       jest.spyOn(prisma.student, 'findMany').mockResolvedValue([
         { id: studentId1, _count: { parents: 0 } },
@@ -88,14 +74,14 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
       const tokenCreateSpy = jest
         .spyOn(prisma.passwordResetToken, 'create')
         .mockResolvedValue({} as never);
-      const mailSpy = jest.spyOn(mailService, 'send').mockResolvedValue();
+      const mailSpy = jest.spyOn(mailService, 'send').mockResolvedValueOnce();
 
       const before = Date.now();
       const res = await request(app)
         .post('/api/v1/admin/parents')
         .set(adminAuth)
         .send({
-          fullName: 'Nguyễn Phụ Huynh',
+          fullName: 'Nguyễn <Admin>',
           email: 'Parent.New@SchoolCoin.Local',
           phone: '0901234567',
           studentIds: [studentId1, studentId2, studentId1],
@@ -123,6 +109,8 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
       expect(mailSpy).toHaveBeenCalledTimes(1);
       const [to, , html] = mailSpy.mock.calls[0]!;
       expect(to).toBe('parent.new@schoolcoin.local');
+      expect(html).toContain('Nguyễn &#60;Admin&#62;');
+      expect(html).not.toContain('<Admin>');
       const tokenMatch = html.match(/\/reset-password\?token=([A-Za-z0-9_-]{43})/);
       expect(tokenMatch).not.toBeNull();
 
@@ -132,9 +120,52 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
       const expectedMs = RULES.PASSWORD_SETUP_HOURS * 60 * 60_000;
       expect(expiresMs).toBeGreaterThanOrEqual(before + expectedMs - 1000);
       expect(expiresMs).toBeLessThanOrEqual(after + expectedMs + 1000);
-    });
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'PARENT_CREATED',
+            entity: 'User',
+            entityId: parentId1,
+          }),
+        }),
+      );
 
-    it('rejects unknown students (404), >2 parents (422), and duplicate emails (409) (US-ADM-04-AC2, US-ADM-04-AC3)', async () => {
+      // Best-effort SMTP: mail outage logs error without aborting account creation.
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      jest
+        .spyOn(prisma.student, 'findMany')
+        .mockResolvedValueOnce([{ id: studentId1, _count: { parents: 0 } }] as never);
+      mailSpy.mockRejectedValueOnce(new Error('SMTP down'));
+
+      await request(app)
+        .post('/api/v1/admin/parents')
+        .set(adminAuth)
+        .send({
+          fullName: 'Nguyễn Phụ Huynh',
+          email: 'parent.new@schoolcoin.local',
+          studentIds: [studentId1],
+        })
+        .expect(201);
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[families] Could not send parent password setup email',
+      );
+    });
+  });
+
+  describe('enforce validation, student existence, max-2-parents, and unique email', () => {
+    it('rejects invalid body (400), unknown students (404), >2 parents (422), and duplicate emails (409) (US-ADM-04-AC2, US-ADM-04-AC3)', async () => {
+      await request(app)
+        .post('/api/v1/admin/parents')
+        .set(adminAuth)
+        .send({ fullName: 'Test', email: 'not-an-email', studentIds: [studentId1] })
+        .expect(400);
+
+      await request(app)
+        .post('/api/v1/admin/parents')
+        .set(adminAuth)
+        .send({ fullName: 'Test', email: 'ok@schoolcoin.local', studentIds: [] })
+        .expect(400);
+
       jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
 
       jest.spyOn(prisma.student, 'findMany').mockResolvedValueOnce([] as never);
@@ -184,10 +215,30 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
     });
   });
 
-  describe('POST /api/v1/admin/students/:id/parents (FR-FAM-03)', () => {
-    it('links an existing parent and enforces max 2 parents and no duplicates (US-ADM-04-AC3, US-ADM-04-AC4)', async () => {
+  describe('link an existing parent enforcing max 2 parents and no duplicates (FR-FAM-03)', () => {
+    it('links valid parent with audit and rejects missing student/parent (404), non-parent (400), duplicate (409), and 3rd parent (422) (US-ADM-04-AC3, US-ADM-04-AC4)', async () => {
       jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
 
+      // Unknown student -> 404
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce(null);
+      await request(app)
+        .post(`/api/v1/admin/students/${studentId1}/parents`)
+        .set(adminAuth)
+        .send({ parentId: parentId2 })
+        .expect(404);
+
+      // Unknown parent -> 404
+      jest
+        .spyOn(prisma.student, 'findUnique')
+        .mockResolvedValueOnce({ id: studentId1, parents: [] } as never);
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(null);
+      await request(app)
+        .post(`/api/v1/admin/students/${studentId1}/parents`)
+        .set(adminAuth)
+        .send({ parentId: parentId2 })
+        .expect(404);
+
+      // Valid second parent -> 201 + audit
       const linkedAt = new Date('2026-02-02T00:00:00.000Z');
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
         id: studentId1,
@@ -213,6 +264,14 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
         fullName: createdParentRow.fullName,
         linkedAt: linkedAt.toISOString(),
       });
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'PARENT_LINKED',
+            entity: 'Student',
+          }),
+        }),
+      );
 
       // Already linked -> 409 ALREADY_LINKED
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
@@ -261,10 +320,14 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
     });
   });
 
-  describe('DELETE /api/v1/admin/students/:id/parents/:parentId (FR-FAM-05)', () => {
-    it('unlinks a parent (204) or returns 404 when not linked (US-ADM-04-AC5)', async () => {
+  describe('unlink a parent from a student (FR-FAM-05)', () => {
+    it('400s malformed ids, 404s missing links, and deletes existing link (204) with audit (US-ADM-04-AC5)', async () => {
       await request(app)
         .delete(`/api/v1/admin/students/bad-id/parents/${parentId1}`)
+        .set(adminAuth)
+        .expect(400);
+      await request(app)
+        .delete(`/api/v1/admin/students/${studentId1}/parents/bad-id`)
         .set(adminAuth)
         .expect(400);
 
@@ -279,6 +342,14 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
         .delete(`/api/v1/admin/students/${studentId1}/parents/${parentId1}`)
         .set(adminAuth)
         .expect(204, '');
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'PARENT_UNLINKED',
+            entity: 'Student',
+          }),
+        }),
+      );
     });
   });
 });
