@@ -22,9 +22,9 @@ export function forbidden(message = 'Forbidden resource') {
   return new AppError('FORBIDDEN', 403, message);
 }
 
-/** 404 NOT_FOUND with "<entity> not found". */
-export function notFound(entity: string) {
-  return new AppError('NOT_FOUND', 404, `${entity} not found`);
+/** 404 with "<entity> not found". */
+export function notFound(entity: string, code: 'NOT_FOUND' | 'CARD_NOT_FOUND' = 'NOT_FOUND') {
+  return new AppError(code, 404, `${entity} not found`);
 }
 
 /** 409: the request clashes with data that already exists (EMAIL_TAKEN, STUDENT_CODE_TAKEN…). */

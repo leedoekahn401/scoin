@@ -137,6 +137,14 @@ describe('POS (UC-08, UC-09)', () => {
       await rejects(pos.lookup(s.cardCode), 'CARD_INACTIVE');
       await rejects(pos.charge(cashier.id, cart(s.cardCode, [[water, 1]])), 'CARD_INACTIVE');
     });
+
+    it('refuses an unknown card at the POS and the kiosk', async () => {
+      const unknown = `C${randomUUID()}`;
+      const err = await rejects(pos.lookup(unknown), 'CARD_NOT_FOUND');
+      expect(err.status).toBe(404);
+      await rejects(pos.charge(cashier.id, cart(unknown, [[water, 1]])), 'CARD_NOT_FOUND');
+      await rejects(kiosk.identify(unknown), 'CARD_NOT_FOUND');
+    });
   });
 
   describe('charge', () => {
