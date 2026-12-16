@@ -2,7 +2,8 @@
 // from the criterion ids at the end of test names (rules: docs/user-stories.md).
 //   pnpm trace:ac            rewrite the page
 //   pnpm trace:ac --check    fail if it is out of date (CI)
-// Both fail on an id that docs/user-stories.md does not have, or has twice.
+// Both fail on an id that docs/user-stories.md does not have or has twice, and on a criterion that
+// has neither a test nor a reason in docs/user-stories.md.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
@@ -10,8 +11,17 @@ import { format, resolveConfig } from 'prettier';
 const PAGE = 'docs/traceability.md';
 const ID = String.raw`(?:US-[A-Z]+|NFR-[A-Z]+|BR)(?:-\d+)-AC\d+`;
 
+/** Why a criterion has no test: its "Check" cell, a closing "_(No test: …)_", or "Removed". */
+function reasonIn(line) {
+  if (/^\W*[A-Z0-9-]+\W+removed\b/i.test(line)) return 'removed';
+  if (!line.startsWith('|')) return line.match(/ _\(No test: (.+)\)_$/)?.[1];
+  const check = line.split(/(?<!\\)\|/)[3]?.trim();
+  return check === 'test' ? undefined : check;
+}
+
 /** Criteria in page order, one group per ### heading: a story, or a section of shared rules. */
 const groups = [];
+const reasons = new Map();
 for (const line of readFileSync('docs/user-stories.md', 'utf8').split('\n')) {
   const heading = line.match(/^### (.+)/);
   if (heading) {
@@ -27,7 +37,10 @@ for (const line of readFileSync('docs/user-stories.md', 'utf8').split('\n')) {
   if (/^`[MSC]`/.test(line))
     group.requirements = line.match(/\b(?:(?:FR|NFR)-[A-Z]+|BR)-\d+/g) ?? [];
   const id = line.match(new RegExp(`^(?:- \\*\\*|\\| )(${ID})`));
-  if (id) group.ids.push(id[1]);
+  if (!id) continue;
+  group.ids.push(id[1]);
+  const reason = reasonIn(line);
+  if (reason) reasons.set(id[1], reason);
 }
 
 const known = groups.flatMap((g) => g.ids);
@@ -62,6 +75,12 @@ const cell = (id, inUi) =>
     )
     .join('<br>') || '—';
 const missing = known.filter((id) => tests.get(id).length === 0);
+for (const id of known) {
+  if (missing.includes(id) && !reasons.has(id))
+    errors.push(`${id} has no test: add one, or say why not in docs/user-stories.md`);
+  if (!missing.includes(id) && reasons.has(id))
+    errors.push(`${id} has a test now: remove its "no test" reason from docs/user-stories.md`);
+}
 
 const page = `# Traceability
 
@@ -75,9 +94,9 @@ Requirement → story → acceptance criterion → test. ${known.length - missin
 
 ## Criteria without a test
 
-Quality criteria (\`NFR\`) name their manual check in [user stories](user-stories.md#shared-rules-and-quality).
+Each one says in the [user stories](user-stories.md) how it is checked instead, or why it is not.
 
-${missing.map((id) => `- ${id}`).join('\n')}
+${missing.map((id) => `- ${id}: ${reasons.get(id) ?? '**no reason given**'}`).join('\n')}
 
 ${groups
   .filter((g) => g.ids.length > 0)

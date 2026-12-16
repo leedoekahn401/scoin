@@ -10,27 +10,27 @@ Requirement → story → acceptance criterion → test. 206 of 225 criteria hav
 
 ## Criteria without a test
 
-Quality criteria (`NFR`) name their manual check in [user stories](user-stories.md#shared-rules-and-quality).
+Each one says in the [user stories](user-stories.md) how it is checked instead, or why it is not.
 
-- US-PAR-05-AC1
-- US-ADM-06-AC3
-- NFR-PERF-01-AC1
-- NFR-PERF-02-AC1
-- NFR-PERF-03-AC1
-- NFR-PERF-04-AC1
-- NFR-REL-04-AC1
-- NFR-SEC-01-AC1
-- NFR-SEC-02-AC2
-- NFR-SEC-07-AC2
-- NFR-PRV-01-AC1
-- NFR-USE-01-AC1
-- NFR-USE-02-AC1
-- NFR-USE-03-AC1
-- NFR-USE-04-AC1
-- NFR-MNT-01-AC1
-- NFR-MNT-02-AC1
-- NFR-MNT-03-AC1
-- NFR-POR-01-AC1
+- US-PAR-05-AC1: not built, the request card does not show the balance.
+- US-ADM-06-AC3: not built, the QR is a placeholder until a real payment provider replaces the mock, [ADR 0007](adr/0007-mock-payment-provider.md).
+- NFR-PERF-01-AC1: `pnpm load:test`
+- NFR-PERF-02-AC1: manual: [demo script](demo-script.md) step 3, timed from the webhook in the API log
+- NFR-PERF-03-AC1: manual: response time in the API log
+- NFR-PERF-04-AC1: manual: needs a data set of that size
+- NFR-REL-04-AC1: manual: [`backup-db.sh`](../infra/scripts/backup-db.sh), then restore
+- NFR-SEC-01-AC1: manual, on the deployment
+- NFR-SEC-02-AC2: review
+- NFR-SEC-07-AC2: manual
+- NFR-PRV-01-AC1: review
+- NFR-USE-01-AC1: review; `node scripts/lint-copy.mjs` finds broken text
+- NFR-USE-02-AC1: manual
+- NFR-USE-03-AC1: manual
+- NFR-USE-04-AC1: manual
+- NFR-MNT-01-AC1: `pnpm exec prettier --check .`, `pnpm lint`, `pnpm typecheck`
+- NFR-MNT-02-AC1: `pnpm test:cov`
+- NFR-MNT-03-AC1: `pnpm api:generate`, then `git diff`
+- NFR-POR-01-AC1: manual
 
 ## US-AUTH-01 Sign in
 
