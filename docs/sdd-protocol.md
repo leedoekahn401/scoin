@@ -32,7 +32,7 @@ Cover relevant boundaries, failure paths, and effects that must never occur. Spe
 
 Trace each AC from the normal entry point to the component that owns the rule. Identify affected callers, stored data, permissions, and transaction boundaries. Choose a check that would fail if the rule were violated. Inspect existing assertions before adding tests.
 
-Give each new or changed AC an automated test that fails without the change, and end the test's name with the AC ID. A rule the server owns needs a test in `apps/api`; `e2e/` runs on a mock API. If an AC cannot be automated, state the manual check and why. Then run `pnpm trace:ac` and commit the updated [traceability page](traceability.md).
+Give each new or changed AC an automated test that fails without the change, and end the test's name with the AC ID. A rule the server owns needs a test in `apps/api`; `e2e/` runs on a mock API. If an AC cannot be automated, state the manual check and why [on its own line](user-stories.md#acceptance-criteria); CI fails on an AC with neither a test nor a reason. Then run `pnpm trace:ac` and commit the updated [traceability page](traceability.md).
 
 ## 4. Implement and verify
 

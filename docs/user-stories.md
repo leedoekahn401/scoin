@@ -28,6 +28,8 @@ A story is done when every one of its criteria passes.
   the two disagree, settle it in the SRS first.
 - **Tests carry the id** at the end of their name: `it('refuses a void after midnight (US-POS-05-AC5)')`.
   Add it only when the test checks the result in the criterion, not just the same screen.
+- **No test?** Say why on the criterion's own line: end it with `_(No test: reason.)_`, or in a table
+  put the manual check in the "Check" column. CI fails on a criterion with neither.
 - **Issues and pull requests** name the ids they deliver.
 
 The tests in `e2e/` run on the in-browser mock API. They prove the screens, not the real API: a
@@ -184,7 +186,7 @@ stay in control of what they get.
 
 `M` · Sprint 2 · FR-REQ-02, FR-REQ-03 · UC-06 · Parent `/requests`
 
-- **US-PAR-05-AC1** Given a pending request, when I open it, then I see the amount, my child's note and the current balance.
+- **US-PAR-05-AC1** Given a pending request, when I open it, then I see the amount, my child's note and the current balance. _(No test: not built, the request card does not show the balance.)_
 - **US-PAR-05-AC2** Given a pending request, when I approve it, with the requested amount or another one, then it becomes approved and a pending top-up for the amount I chose starts.
 - **US-PAR-05-AC3** Given I approved a request, when its top-up is paid, then the request becomes paid.
 - **US-PAR-05-AC4** Given I approve with an amount outside the allowed range, when I submit, then it is refused, no top-up starts and the request stays pending for both parents.
@@ -575,7 +577,7 @@ dashboard, **so that** the books match the bank.
 
 - **US-ADM-06-AC1** Given a new PIN threshold, when I save it, then the next order uses it.
 - **US-ADM-06-AC2** Given new top-up limits or a new expiry, when I save them, then the next top-up uses them.
-- **US-ADM-06-AC3** Given new school bank details, when I save them, then the next top-up screen and QR show them.
+- **US-ADM-06-AC3** Given new school bank details, when I save them, then the next top-up screen and QR show them. _(No test: not built, the QR is a placeholder until a real payment provider replaces the mock, [ADR 0007](adr/0007-mock-payment-provider.md).)_
 - **US-ADM-06-AC4** Given a minimum above the maximum, or a value out of range, when I save, then it is refused and nothing changes.
 - **US-ADM-06-AC5** Given any change, when it is saved, then the audit log has who changed it, with all values before and after.
 
