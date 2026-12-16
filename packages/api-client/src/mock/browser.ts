@@ -69,7 +69,10 @@ export function createMockApi(options: { kioskKey?: string } = {}): SchoolCoinAp
   async function call<T>(fn: (e: MockEngine, c: Ctx) => T): Promise<T> {
     await latency();
     try {
-      return fn(getEngine(), ctx());
+      const result = fn(getEngine(), ctx());
+      // Offline, the work is done but the answer is lost: the case a retry must survive (NFR-REL-02).
+      if (!navigator.onLine) throw new ApiError('NETWORK_ERROR', 'Network unreachable', 0);
+      return result;
     } catch (error) {
       if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') tokens.clearAccess();
       throw error;
