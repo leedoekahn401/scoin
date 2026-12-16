@@ -9,7 +9,10 @@ import { z } from '../../../common/zod';
 
 export const kioskCreateRequestSchema = z
   .object({
-    amountCredits: z.number().int().min(1).max(RULES.TOPUP_MAX_CREDITS),
+    // The OpenAPI generator documents only the first literal, so the enum is spelled out.
+    amountCredits: z
+      .literal(RULES.REQUEST_AMOUNTS)
+      .openapi({ type: 'integer', enum: [...RULES.REQUEST_AMOUNTS] }),
     note: z.string().trim().max(RULES.REQUEST_NOTE_MAX).optional(),
   })
   .openapi('KioskCreateRequestDto') satisfies z.ZodType<KioskCreateRequestDto>;

@@ -100,6 +100,14 @@ describe('Credit requests (UC-11, UC-06)', () => {
     expect(res.status).toBe(400);
   });
 
+  it('rejects an amount other than 20, 50, 100 or 200 credits', async () => {
+    for (const amountCredits of [0, 1, 30, 201, 2000]) {
+      const res = await ask(kiosk, { amountCredits });
+      expect([res.status, code(res)]).toEqual([400, 'VALIDATION_FAILED']);
+    }
+    expect(await prisma.creditRequest.count({ where: { studentId } })).toBe(0);
+  });
+
   it('sends a request, notifies both parents, and one parent approves into a paid top-up', async () => {
     const created = await ask(kiosk, { amountCredits: 50, note: '  đi dã ngoại  ' }).expect(201);
     expect(created.body).toMatchObject({
