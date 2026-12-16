@@ -179,7 +179,7 @@ describe('Admin cards routes (FR-ADM-02)', () => {
   });
 
   describe('GET /api/v1/admin/cards/print', () => {
-    it('validates studentIds and returns printable cards in requested order for active cards only', async () => {
+    it('validates studentIds and returns printable cards in requested order for active cards only (US-ADM-02-AC5)', async () => {
       await request(app).get('/api/v1/admin/cards/print').set(adminAuth).expect(400);
       await request(app)
         .get('/api/v1/admin/cards/print?studentIds=not-a-uuid')

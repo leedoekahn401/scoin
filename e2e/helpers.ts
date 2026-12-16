@@ -1,4 +1,12 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import {
+  BinaryBitmap,
+  HybridBinarizer,
+  QRCodeDecoderErrorCorrectionLevel,
+  QRCodeEncoder,
+  QRCodeReader,
+  RGBLuminanceSource,
+} from '@zxing/library';
 
 /** Every seeded demo account shares this password. */
 export const DEMO_PASSWORD = 'demo1234';
@@ -44,4 +52,29 @@ export async function pinClockAfterLunch(page: Page) {
     new Date(),
   );
   await page.clock.setFixedTime(new Date(`${vnDate}T13:00:00+07:00`));
+}
+
+/** The QR code of a text, as rows of dark (true) and light cells. */
+export function qrMatrix(text: string): boolean[][] {
+  const matrix = QRCodeEncoder.encode(text, QRCodeDecoderErrorCorrectionLevel.M).getMatrix();
+  return Array.from(matrix.getArray(), (row) => Array.from(row, (cell) => cell === 1));
+}
+
+/** Reads a QR code drawn as an SVG, the way a scanner reads the printed one. */
+export async function readQr(svg: Locator): Promise<string> {
+  const size = 400;
+  const gray = await svg.evaluate(async (el, size) => {
+    const image = new Image();
+    image.src = `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(el))}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(image, 40, 40, size - 80, size - 80);
+    return Array.from(ctx.getImageData(0, 0, size, size).data).filter((_, i) => i % 4 === 0);
+  }, size);
+  const source = new RGBLuminanceSource(Uint8ClampedArray.from(gray), size, size);
+  return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText();
 }

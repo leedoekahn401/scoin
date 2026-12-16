@@ -37,6 +37,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.49.1",
+    "@zxing/library": "^0.21.3",
     "playwright": "1.65.1",
     "prettier": "^3.4.2",
     "tsx": "^4.23.15",

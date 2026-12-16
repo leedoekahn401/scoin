@@ -1,10 +1,50 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { pinClockAfterLunch, signIn, signInCashier } from './helpers';
+import { pinClockAfterLunch, qrMatrix, signIn, signInCashier } from './helpers';
 
 /** Picks a seeded card from the demo list, the stand-in for a physical scan. */
 async function pickDemoCard(page: Page, label: string) {
   await page.getByLabel('Thẻ demo').selectOption({ label });
+}
+
+/** The code of a seeded card, as a scanner would read it. */
+async function demoCardCode(page: Page, label: string) {
+  const option = page.getByLabel('Thẻ demo').locator('option', { hasText: label });
+  return (await option.getAttribute('value'))!;
+}
+
+/** Holds a card in front of the webcam: the camera stream is a canvas with the card's QR code. */
+async function holdCardToWebcam(page: Page, cardCode: string) {
+  await page.evaluate((rows) => {
+    const cell = 12;
+    const margin = 4 * cell;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = rows.length * cell + 2 * margin;
+    const ctx = canvas.getContext('2d')!;
+    const draw = () => {
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'black';
+      rows.forEach((row, y) =>
+        row.forEach((dark, x) => {
+          if (dark) ctx.fillRect(margin + x * cell, margin + y * cell, cell, cell);
+        }),
+      );
+    };
+    draw();
+    // A canvas stream only sends a frame when something is drawn.
+    setInterval(draw, 100);
+    navigator.mediaDevices.getUserMedia = async () => canvas.captureStream();
+  }, qrMatrix(cardCode));
+}
+
+/** Presses Tab until the element has focus, the way a cashier without a mouse reaches it. */
+async function tabTo(page: Page, target: Locator) {
+  for (let i = 0; i < 80; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`Tab never reaches ${target}`);
 }
 
 /** Types a PIN on the on-screen pad. */
@@ -21,12 +61,7 @@ test('cashier scans a card, charges the student and voids the order (US-POS-02-A
   await signInCashier(page);
 
   // A USB scanner types the card code fast and presses Enter, wherever focus is (FR-POS-03/09).
-  const cardCode = await page
-    .getByLabel('Thẻ demo')
-    .locator('option', { hasText: 'Nguyễn Minh Anh · 6A1' })
-    .getAttribute('value');
-  expect(cardCode).toBeTruthy();
-  await page.keyboard.type(cardCode ?? '');
+  await page.keyboard.type(await demoCardCode(page, 'Nguyễn Minh Anh · 6A1'));
   await page.keyboard.press('Enter');
   await expect(page.getByText('Nguyễn Minh Anh', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Lớp 6A1')).toBeVisible();
@@ -227,4 +262,45 @@ test('a retry of an order with a PIN charges the student once (US-POS-04-AC7)', 
   await enterPin(page, '1234');
   await expect(page.getByText('Đã thanh toán 58 xu')).toBeVisible();
   await expect(page.getByText('Số dư còn lại 65 xu')).toBeVisible();
+});
+
+test('cashier sells with the keyboard alone (US-POS-06-AC2)', async ({ page }) => {
+  await signInCashier(page);
+  const cardCode = await demoCardCode(page, 'Nguyễn Minh Anh · 6A1');
+
+  await tabTo(page, page.getByRole('button', { name: /Bánh mì/ }));
+  await page.keyboard.press('Enter');
+  await tabTo(page, page.getByLabel('Nhập mã thẻ'));
+  await page.keyboard.type(cardCode);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Lớp 6A1')).toBeVisible();
+
+  await tabTo(page, page.getByRole('button', { name: 'Thu 15 xu' }));
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Đã thanh toán 15 xu')).toBeVisible();
+  await tabTo(page, page.getByRole('button', { name: 'Đơn mới' }));
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Quét thẻ học sinh')).toBeVisible();
+});
+
+test.describe('touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('cashier sells by touch alone, scanning the card with the webcam (US-POS-02-AC2, US-POS-06-AC2)', async ({
+    page,
+  }) => {
+    await signInCashier(page);
+    await holdCardToWebcam(page, await demoCardCode(page, 'Nguyễn Minh Anh · 6A1'));
+
+    await page.getByRole('button', { name: /Bánh mì/ }).tap();
+    await page.getByRole('button', { name: 'Dùng camera' }).tap();
+    await expect(page.getByText('Nguyễn Minh Anh', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Lớp 6A1')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Quét thẻ bằng camera' })).toBeHidden();
+
+    await page.getByRole('button', { name: 'Thu 15 xu' }).tap();
+    await expect(page.getByText('Đã thanh toán 15 xu')).toBeVisible();
+    await page.getByRole('button', { name: 'Đơn mới' }).tap();
+    await expect(page.getByText('Quét thẻ học sinh')).toBeVisible();
+  });
 });

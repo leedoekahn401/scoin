@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { DEMO_PASSWORD, pinClockAfterLunch, signIn, signInAdmin } from './helpers';
+import { DEMO_PASSWORD, pinClockAfterLunch, readQr, signIn, signInAdmin } from './helpers';
 
 /** Picks a student in the shared search-as-you-type picker. */
 async function pickStudent(scope: Page | Locator, query: string, fullName: string) {
@@ -430,6 +430,44 @@ test('admin imports students from CSV', async ({ page }) => {
   await page.getByPlaceholder('Tìm theo tên hoặc mã học sinh…').fill('Lý');
   await expect(page.getByRole('row', { name: /Lý Thị Một/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /Lý Văn Hai/ })).toBeVisible();
+});
+
+test('printing gives each student with an active card a complete card (US-ADM-02-AC5)', async ({
+  page,
+}) => {
+  await signInAdmin(page);
+
+  // The demo students have no photo, so give one to the first.
+  const photo = 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=';
+  await page.goto('/students/stu_01');
+  await page.getByRole('button', { name: 'Sửa thông tin' }).click();
+  const edit = page.getByRole('dialog');
+  await edit.getByLabel('Ảnh').fill(photo);
+  await edit.locator('[data-primary]').click();
+  await expect(page.getByText('Đã lưu thông tin học sinh')).toBeVisible();
+
+  await page.goto('/cards');
+  await page.getByLabel('Chọn Nguyễn Minh Anh').check();
+  await page.getByLabel('Chọn Trần Khánh Linh').check();
+  await page.getByLabel('Chọn Lý Hải Đăng').check(); // their card is locked
+  await expect(page.getByText('Đã chọn 3 học sinh')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'In 2 thẻ' })).toBeEnabled();
+
+  // What the printer gets: the cards alone.
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('button', { name: 'In 2 thẻ' })).toBeHidden();
+  const cards = page.locator('.break-inside-avoid').filter({ visible: true });
+  await expect(cards).toHaveCount(2);
+  for (const [i, name] of ['Nguyễn Minh Anh', 'Trần Khánh Linh'].entries()) {
+    const card = cards.nth(i);
+    await expect(card.getByText(name, { exact: true })).toBeVisible();
+    await expect(card.getByText('Lớp 6A1')).toBeVisible();
+    const code = await readQr(card.locator('svg[height="84"]'));
+    await expect(
+      card.getByText(code.replace(/(.{4})(?=.)/g, '$1 '), { exact: true }),
+    ).toBeVisible();
+  }
+  await expect(cards.first().locator('img')).toHaveAttribute('src', photo);
 });
 
 test('admin resets a PIN, locks a card and issues a new one (US-ADM-02-AC2)', async ({ page }) => {

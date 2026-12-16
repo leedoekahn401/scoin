@@ -366,3 +366,45 @@ test('parent edits the profile, changes the password and signs out (US-AUTH-06-A
   await signIn(page, 'lan.nguyen@gmail.com', 'matkhaumoi1');
   await expect(page.getByRole('heading', { name: 'Chào Lan' })).toBeVisible();
 });
+
+test('the parent app has no sign-up screen and asks for no invite code (US-AUTH-02-AC4)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole('textbox')).toHaveCount(2);
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByLabel('Mật khẩu')).toBeVisible();
+  await expect(page.getByRole('link')).toHaveText(['Quên mật khẩu?']);
+  await expect(page.getByText(/đăng ký|tạo tài khoản|mã mời|mã liên kết/i)).toHaveCount(0);
+
+  for (const path of ['/register', '/signup', '/sign-up']) {
+    expect((await page.goto(path))?.status(), path).toBe(404);
+  }
+});
+
+test('transactions are grouped by day, newest first (US-PAR-02-AC5)', async ({ page }) => {
+  await signInParent(page);
+  await page.goto('/children/stu_01');
+
+  const days = page.locator('section').filter({ has: page.getByRole('heading', { level: 3 }) });
+  await expect(days.nth(1)).toBeVisible();
+
+  const shown: number[] = [];
+  for (const day of await days.all()) {
+    const [date, month] = (await day.getByRole('heading').innerText()).match(/\d+/g)!.map(Number);
+    const times = (await day.getByRole('listitem').allInnerTexts()).map((row) =>
+      row.match(/(\d{2}):(\d{2})/)!,
+    );
+    const year = new Date().getFullYear();
+    for (const [, hour, minute] of times) {
+      const at = new Date(year, month - 1, date, Number(hour), Number(minute));
+      // Headings carry no year: a date that is still ahead belongs to last year.
+      if (at.getTime() > Date.now() + 2 * 86_400_000) at.setFullYear(year - 1);
+      shown.push(at.getTime());
+    }
+  }
+  expect(shown).toEqual([...shown].sort((a, b) => b - a));
+  const headings = await days.getByRole('heading').allInnerTexts();
+  expect(new Set(headings).size).toBe(headings.length);
+});

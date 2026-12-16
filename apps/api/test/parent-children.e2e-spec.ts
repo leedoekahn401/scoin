@@ -506,7 +506,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
       }
     });
 
-    it('paginates the student ledger by Vietnam date and includes the saved order lines (US-PAR-02-AC3, US-PAR-02-AC4, US-POS-04-AC5)', async () => {
+    it('paginates the student ledger by Vietnam date and includes the saved order lines (US-PAR-02-AC3, US-PAR-02-AC4, US-PAR-02-AC5, US-POS-04-AC5)', async () => {
       const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
       const child = await prisma.student.create({
         data: {
@@ -629,6 +629,14 @@ describe('Parent linked children (FR-FAM-04)', () => {
         .query({ from, to: from, type: 'PURCHASE' })
         .expect(200);
       expect(filtered.body).toEqual({ items: second.body.items, total: 1, page: 1, pageSize: 20 });
+
+      const all = await history(child.id).set('Authorization', bearer(parentToken)).expect(200);
+      expect(all.body.items.map((tx: { createdAt: string }) => tx.createdAt)).toEqual([
+        '2026-03-02T17:00:00.000Z',
+        reversalAt,
+        purchaseAt,
+        '2026-03-01T16:59:59.999Z',
+      ]);
     });
   });
 });
