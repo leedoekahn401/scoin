@@ -153,16 +153,27 @@ describe('Background expiry jobs and consistency check (FR-TOP-09, FR-REQ-04, FR
     });
   });
 
-  describe('register all 3 scheduled cron jobs via startJobs()', () => {
-    it('creates 3 CronJob instances and stops them cleanly', () => {
-      const jobs = new JobsService(prisma);
-      const handles = startJobs(jobs);
+  describe('startJobs schedule (B9)', () => {
+    it('expires top-ups every minute and requests every hour, and checks the ledger at 02:00 Vietnam time (US-SYS-02-AC1, US-SYS-02-AC2, US-SYS-03-AC6)', () => {
+      const jobs = {
+        expireTopUps: jest.fn().mockResolvedValue([]),
+        expireRequests: jest.fn().mockResolvedValue(undefined),
+        consistencyCheck: jest.fn().mockResolvedValue(undefined),
+      };
+      const runs = () => Object.values(jobs).map((job) => job.mock.calls.length);
+
+      jest.useFakeTimers({ now: new Date('2026-03-01T00:30:30+07:00') });
+      const handles = startJobs(jobs as unknown as JobsService);
       try {
-        expect(handles).toHaveLength(3);
+        jest.advanceTimersByTime(60_000); // 00:31:30
+        expect(runs()).toEqual([1, 0, 0]);
+        jest.advanceTimersByTime(88 * 60_000); // 01:59:30
+        expect(runs()).toEqual([89, 1, 0]);
+        jest.advanceTimersByTime(60_000); // 02:00:30
+        expect(runs()).toEqual([90, 2, 1]);
       } finally {
-        for (const job of handles) {
-          void job.stop();
-        }
+        for (const job of handles) void job.stop();
+        jest.useRealTimers();
       }
     });
   });

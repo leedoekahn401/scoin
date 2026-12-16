@@ -239,6 +239,7 @@ stay in control of what they get.
 - **US-PAR-09-AC2** Given I have notifications, when I open the list, then they are newest first with the number of unread ones.
 - **US-PAR-09-AC3** Given unread notifications, when I mark one or all as read, then the unread count drops accordingly.
 - **US-PAR-09-AC4** Given another parent's notification, when I try to mark it as read, then I get `404` and it stays unread.
+- **US-PAR-09-AC5** Given an email cannot be sent, when one of these events happens, then the event still counts, the notification is in the app and the other parent still gets their email.
 
 ### US-PAR-10 Choose which emails I get
 
@@ -568,6 +569,8 @@ dashboard, **so that** the books match the bank.
 - **US-ADM-05-AC1** Given a new staff member, when I save name, one role, email (cashiers: username) and a temporary password, then the account is created with exactly that role.
 - **US-ADM-05-AC2** Given a missing email or username, or one already in use, when I save, then it is refused and nothing is created.
 - **US-ADM-05-AC3** Given a staff account, when I deactivate it, then their open sessions end and they can no longer sign in.
+- **US-ADM-05-AC4** Given a staff account, when I set a new password, then only its hash is stored, their open sessions end and a sign-in lock is cleared.
+- **US-ADM-05-AC5** Given a parent account, when I try to edit it as staff, then I get `403` and nothing changes.
 
 ### US-ADM-06 Change settings
 

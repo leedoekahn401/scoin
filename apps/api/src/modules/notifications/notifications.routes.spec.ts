@@ -39,7 +39,7 @@ describe('Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
   describe('list recent notifications newest-first with total unreadCount (FR-NOT-01)', () => {
     it('GET /api/v1/notifications returns formatted notifications and unreadCount (US-PAR-09-AC2)', async () => {
       const createdAt = new Date('2026-03-01T02:00:00.000Z');
-      jest.spyOn(prisma.notification, 'findMany').mockResolvedValue([
+      const findMany = jest.spyOn(prisma.notification, 'findMany').mockResolvedValue([
         {
           id: notifId,
           userId: parentId,
@@ -70,6 +70,11 @@ describe('Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
           },
         ],
         unreadCount: 3,
+      });
+      expect(findMany).toHaveBeenCalledWith({
+        where: { userId: parentId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 50,
       });
     });
   });
@@ -210,7 +215,7 @@ describe('Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
   });
 
   describe('deliver NEW_REQUEST, TOPUP_PAID, and CARD_LOCKED honoring emailPrefs & best-effort SMTP', () => {
-    it('writes in-app notices for newRequest and delivers emailNewRequest with note fallback, opt-out, and SMTP resilience (US-PAR-09-AC1, US-PAR-10-AC1)', async () => {
+    it('writes in-app notices for newRequest and delivers emailNewRequest with note fallback, opt-out, and SMTP resilience (US-PAR-09-AC1, US-PAR-09-AC5, US-PAR-10-AC1)', async () => {
       const txCreateMany = jest.fn().mockResolvedValue({ count: 2 });
       const fakeTx = { notification: { createMany: txCreateMany } } as never;
 
@@ -236,8 +241,8 @@ describe('Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
 
       const mailSpy = jest
         .spyOn(mailService, 'send')
-        .mockResolvedValueOnce()
-        .mockRejectedValueOnce(new Error('SMTP timeout'));
+        .mockRejectedValueOnce(new Error('SMTP timeout')) // the next parent still gets theirs
+        .mockResolvedValueOnce();
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
       jest

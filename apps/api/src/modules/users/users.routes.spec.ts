@@ -363,7 +363,7 @@ describe('Admin staff and cashier routes (FR-ADM-04)', () => {
       );
     });
 
-    it('reactivates account clearing login lockout without revoking sessions, and password reset hashes + revokes sessions', async () => {
+    it('reactivates account clearing login lockout without revoking sessions, and password reset hashes + revokes sessions (US-ADM-05-AC4)', async () => {
       // Reactivate -> clears failedLogins & lockedUntil, no refreshToken revocation.
       jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce({
         ...accountantRow,
@@ -422,7 +422,7 @@ describe('Admin staff and cashier routes (FR-ADM-04)', () => {
   });
 
   describe('reject malformed IDs, missing users, and PARENT edits', () => {
-    it('400s malformed ids, 404s unknown users, and 403s PARENT accounts', async () => {
+    it('400s malformed ids, 404s unknown users, and 403s PARENT accounts (US-ADM-05-AC5)', async () => {
       await request(app)
         .patch('/api/v1/admin/users/not-a-uuid')
         .set(adminAuth)

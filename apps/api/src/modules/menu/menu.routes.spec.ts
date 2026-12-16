@@ -69,7 +69,7 @@ describe('Admin menu routes (FR-MENU-01..03, BR-13)', () => {
   describe('list categories with nested items and ISO soldOutDate', () => {
     it('GET /api/v1/admin/menu/categories returns ordered categories with ISO soldOutDate', async () => {
       const soldDate = new Date('2026-12-03T00:00:00.000Z');
-      jest.spyOn(prisma.menuCategory, 'findMany').mockResolvedValue([
+      const findMany = jest.spyOn(prisma.menuCategory, 'findMany').mockResolvedValue([
         {
           ...categoryRow,
           items: [{ ...itemRow, soldOutDate: soldDate }],
@@ -101,6 +101,10 @@ describe('Admin menu routes (FR-MENU-01..03, BR-13)', () => {
           ],
         },
       ]);
+      expect(findMany).toHaveBeenCalledWith({
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        include: { items: { orderBy: [{ name: 'asc' }, { id: 'asc' }] } },
+      });
     });
   });
 
