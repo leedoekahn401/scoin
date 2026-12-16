@@ -22,7 +22,7 @@ If a missing or conflicting rule changes the expected outcome, present one concr
 
 ## 3. Define criteria and checks
 
-For each affected behavior, fill in one line before choosing an implementation.
+Start from the criteria in [user stories](user-stories.md#acceptance-criteria) and use their IDs. If a behavior has none, add one there, following its rules, as part of the change. For each affected behavior, fill in one line before choosing an implementation.
 
 ```text
 <requirement ID> / <AC ID> | Given <state>, when <action>, then <observable result> | <check>
@@ -55,8 +55,8 @@ Report the number of passing criteria, required check results, and remaining ris
 
 For [UC-08, flow 6b](srs/schoolcoin-srs-v1.1.md#uc-08-charge-an-order-at-the-pos) and NFR-REL-02, start with 100 credits. Commit a 30-credit charge with key K, drop the response, then retry the same purchase.
 
-- **AC-1** — Capture both requests from the [POS](<../apps/pos/src/app/(app)/page.tsx>). Verify both carry K.
-- **AC-2** — Verify same-key requests return one order ID and leave 70 credits, including concurrent retries.
-- **AC-3** — Verify one PURCHASE transaction with entries of -30 and +30 credits under [ADR 0006](adr/0006-double-entry-ledger.md).
+- **US-POS-04-AC7** — Capture both requests from the [POS](<../apps/pos/src/app/(app)/page.tsx>). Verify both carry K.
+- **US-POS-04-AC6** — Verify same-key requests return one order ID and leave 70 credits, including concurrent retries.
+- **US-POS-04-AC1** — Verify one PURCHASE transaction with entries of -30 and +30 credits under [ADR 0006](adr/0006-double-entry-ledger.md).
 
-The [existing service test](../apps/api/test/pos.e2e-spec.ts) supplies K directly and checks the order ID and balance. A passing run supports AC-2. AC-1 and AC-3 remain UNVERIFIED until the outgoing requests and ledger entries are checked.
+The [existing service test](../apps/api/test/pos.e2e-spec.ts) supplies K directly and checks the order ID and balance. A passing run supports US-POS-04-AC6. US-POS-04-AC7 remains UNVERIFIED until the outgoing requests are checked, and the two ledger entries of US-POS-04-AC1 until they are read.
