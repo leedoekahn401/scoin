@@ -175,3 +175,56 @@ test('only cashier accounts can use the POS (US-AUTH-01-AC2, US-AUTH-01-AC6)', a
   await expect(page.getByText('Tài khoản này không dùng được máy POS.')).toBeVisible();
   await expect(page).toHaveURL(/\/login/);
 });
+
+test('a retry after a lost connection charges the student once (US-POS-04-AC7)', async ({
+  page,
+  context,
+}) => {
+  await signInCashier(page);
+  await pickDemoCard(page, 'Nguyễn Minh Anh · 6A1');
+  await expect(page.getByText('Lớp 6A1')).toBeVisible();
+  await page.getByRole('button', { name: /Bánh mì/ }).click();
+
+  // The charge reaches the server but its answer does not come back.
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Thu 15 xu' }).click();
+  await expect(page.getByText('Mất kết nối')).toBeVisible();
+
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  await expect(page.getByText('Đã thanh toán 15 xu')).toBeVisible();
+  await expect(page.getByText('Số dư còn lại 11 xu')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Đơn hôm nay' }).click();
+  await expect(
+    page.getByRole('row', { name: /Nguyễn Minh Anh/ }).filter({ hasText: 'Bánh mì' }),
+  ).toHaveCount(1);
+});
+
+test('a retry of an order with a PIN charges the student once (US-POS-04-AC7)', async ({
+  page,
+  context,
+}) => {
+  await signInCashier(page);
+  await pickDemoCard(page, 'Nguyễn Gia Bảo · 8A1');
+  await expect(page.getByText('Lớp 8A1')).toBeVisible();
+  await page.getByRole('button', { name: /Cơm gà/ }).click();
+  await page.getByRole('button', { name: /Mì xào hải sản/ }).click();
+  await page.getByRole('button', { name: 'Thu 58 xu' }).click();
+
+  await context.setOffline(true);
+  await enterPin(page, '1234');
+  const pin = page.getByRole('dialog', { name: 'Học sinh nhập mã PIN' });
+  await expect(page.getByText('Mất kết nối')).toBeVisible();
+  await expect(pin).toBeHidden();
+
+  // Closing the PIN pad must not turn the retry into a new purchase.
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  await page.keyboard.press('Escape');
+  await expect(pin).toBeHidden();
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  await enterPin(page, '1234');
+  await expect(page.getByText('Đã thanh toán 58 xu')).toBeVisible();
+  await expect(page.getByText('Số dư còn lại 65 xu')).toBeVisible();
+});

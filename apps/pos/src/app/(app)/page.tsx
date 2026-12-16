@@ -75,10 +75,11 @@ export default function SellPage() {
 
   const clearLookupError = studentLookup.clearError;
   const clearStudent = useCallback(() => {
+    if (pinOpen) return; // Esc closes the PIN pad, not the order behind it
     setStudent(null);
     setNetworkError(false);
     clearLookupError();
-  }, [clearLookupError]);
+  }, [clearLookupError, pinOpen]);
 
   const pinThreshold = student?.pinThreshold ?? 0;
 
@@ -113,6 +114,8 @@ export default function SellPage() {
         void queryClient.invalidateQueries({ queryKey: queryKeys.orders });
       } catch (err) {
         if (isApiError(err, 'NETWORK_ERROR')) {
+          // The charge may have gone through: keep the key, so a retry cannot charge twice.
+          setPinOpen(false);
           setNetworkError(true);
           return;
         }
@@ -264,7 +267,7 @@ export default function SellPage() {
                   tone="danger"
                   title="Mất kết nối"
                   action={
-                    <Button size="sm" onClick={() => void submitCharge()}>
+                    <Button size="sm" onClick={startCharge}>
                       Thử lại
                     </Button>
                   }
@@ -281,7 +284,6 @@ export default function SellPage() {
           if (charging) return;
           setPinOpen(false);
           setPinError(null);
-          setIdempotencyKey(newIdempotencyKey());
         }}
         onComplete={(pin) => void submitCharge(pin)}
         error={pinError}
