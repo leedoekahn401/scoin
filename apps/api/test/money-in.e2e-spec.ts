@@ -8,11 +8,14 @@ import { createApp } from '../src/app';
 import { config } from '../src/config';
 import { jobsService } from '../src/modules/jobs/jobs.service';
 import { ledgerService } from '../src/modules/wallet/ledger.service';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
 
 // BE-1 sprint 1–2: SePay webhook (FR-TOP-03, 04), live status (FR-TOP-05), unmatched list
 // (FR-TOP-06), cash top-up (FR-TOP-08), expiry (FR-TOP-09) and the parent's list (FR-TOP-10).
 describe('Money in: SePay webhook, SSE, expiry, cash', () => {
+  // No real SMTP: its DNS lookup can outlast the test timeout.
+  beforeAll(() => jest.spyOn(mailService, 'send').mockResolvedValue(undefined));
   const app = createApp();
   let server: Server;
   let base: string;

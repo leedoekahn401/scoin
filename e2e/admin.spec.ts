@@ -105,7 +105,7 @@ test('accountant assigns an unmatched transfer to a student', async ({ page }) =
   await expect(page.getByRole('radio', { name: /Chưa khớp/ })).toContainText('2');
 
   // FR-TOP-07: assign the 150.000 ₫ transfer, which becomes 150 xu.
-  const row = page.getByRole('row', { name: /MBBank 150\.000/ });
+  const row = page.getByRole('row', { name: /150\.000/ });
   await row.getByRole('button', { name: 'Gán cho học sinh' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Gán cho học sinh' });
@@ -117,11 +117,11 @@ test('accountant assigns an unmatched transfer to a student', async ({ page }) =
   await dialog.getByRole('button', { name: 'Xác nhận gán' }).click();
 
   await expect(page.getByText('Đã gán khoản chuyển khoản cho học sinh')).toBeVisible();
-  await expect(page.getByRole('row', { name: /MBBank 150\.000/ })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /150\.000/ })).toHaveCount(0);
   await expect(page.getByRole('radio', { name: /Chưa khớp/ })).toContainText('1');
 
   await page.getByRole('radio', { name: 'Đã gán' }).click();
-  await expect(page.getByRole('row', { name: /MBBank 150\.000/ })).toContainText(
+  await expect(page.getByRole('row', { name: /150\.000/ })).toContainText(
     '→ Nguyễn Minh Anh · Trần Thị Hồng',
   );
 
@@ -135,7 +135,7 @@ test('accountant ignores an unmatched transfer with a reason', async ({ page }) 
   await signInAdmin(page, 'ketoan@schoolcoin.vn');
   await page.goto('/money/unmatched');
 
-  const row = page.getByRole('row', { name: /Techcombank 200\.000/ });
+  const row = page.getByRole('row', { name: /200\.000/ });
   await row.getByRole('button', { name: 'Bỏ qua' }).click();
 
   // FR-TOP-07: ignoring requires a reason.
@@ -145,10 +145,10 @@ test('accountant ignores an unmatched transfer with a reason', async ({ page }) 
   await dialog.getByRole('button', { name: 'Bỏ qua' }).click();
 
   await expect(page.getByText('Đã bỏ qua giao dịch')).toBeVisible();
-  await expect(page.getByRole('row', { name: /Techcombank 200\.000/ })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /200\.000/ })).toHaveCount(0);
 
   await page.getByRole('radio', { name: 'Bỏ qua' }).click();
-  await expect(page.getByRole('row', { name: /Techcombank 200\.000/ })).toContainText(
+  await expect(page.getByRole('row', { name: /200\.000/ })).toContainText(
     'Lý do: Học phí, không phải SchoolCoin',
   );
 
@@ -445,7 +445,7 @@ test('admin resets a PIN, locks a card and issues a new one', async ({ page }) =
     .getByRole('button', { name: 'Cấp thẻ' })
     .click();
   await expect(page.getByText('Đã cấp thẻ mới')).toBeVisible();
-  await expect(page.getByText('Đang dùng')).toBeVisible();
+  await expect(page.getByText('Đang dùng', { exact: true })).toBeVisible();
 });
 
 test('admin creates a parent account for a student and unlinks it', async ({ page }) => {

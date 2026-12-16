@@ -8,10 +8,13 @@ import { vnToday } from '../src/common/utils/vn-day';
 import { kioskService as kiosk } from '../src/modules/kiosk/kiosk.service';
 import { posService as pos } from '../src/modules/pos/pos.service';
 import { walletService as wallets } from '../src/modules/wallet/wallet.service';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
 
 // UC-08 / UC-09 and B5 against the e2e database. The PIN threshold is the seeded 50 credits.
 describe('POS (UC-08, UC-09)', () => {
+  // No real SMTP: its DNS lookup can outlast the test timeout.
+  beforeAll(() => jest.spyOn(mailService, 'send').mockResolvedValue(undefined));
   let cashier: AuthUser;
   let otherCashier: AuthUser;
   let manager: AuthUser;

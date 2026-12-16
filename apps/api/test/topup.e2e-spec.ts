@@ -7,11 +7,14 @@ import { config } from '../src/config';
 import { mockPaymentProvider } from '../src/modules/payments/mock-payment.provider';
 import { paymentsService } from '../src/modules/payments/payments.service';
 import { ledgerService } from '../src/modules/wallet/ledger.service';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
 
 // UC-04, UC-23 with the mock payment provider (ADR 0007): the parent starts a top-up, a simulated
 // transfer pays it, and the credits arrive through the double-entry ledger (ADR 0006).
 describe('Top-up with the mock payment provider', () => {
+  // No real SMTP: its DNS lookup can outlast the test timeout.
+  beforeAll(() => jest.spyOn(mailService, 'send').mockResolvedValue(undefined));
   const app = createApp();
   let parentToken: string;
   let studentId: string;

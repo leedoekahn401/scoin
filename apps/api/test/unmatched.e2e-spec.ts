@@ -5,11 +5,14 @@ import request from 'supertest';
 import { createApp } from '../src/app';
 import { config } from '../src/config';
 import { ledgerService } from '../src/modules/wallet/ledger.service';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
 
 // UC-15 / FR-TOP-07 (assign or ignore an unmatched transfer), UC-16 / FR-RFD-01 (refunds),
 // BR-06 (top-ups paid with the wrong amount) and BR-10 (adjustments).
 describe('Unmatched payments and refunds', () => {
+  // No real SMTP: its DNS lookup can outlast the test timeout.
+  beforeAll(() => jest.spyOn(mailService, 'send').mockResolvedValue(undefined));
   const app = createApp();
   let accountantToken: string;
   let parentToken: string;
