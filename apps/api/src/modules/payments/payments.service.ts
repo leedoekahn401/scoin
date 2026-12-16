@@ -7,6 +7,7 @@ import {
   type SepayTransaction,
 } from '@schoolcoin/types';
 import { badRequest, conflict, ensureFound, notFound } from '../../common/errors/http-errors';
+import { Audited } from '../../common/http/audited';
 import { dateRange, paginate } from '../../common/http/query';
 import { creditsToVnd, vndToCredits } from '../../common/utils/money';
 import { prisma } from '../../prisma';
@@ -187,7 +188,11 @@ export class PaymentsService {
    * FR-TOP-07: an accountant credits an UNMATCHED transfer to a student (⌊VND / 1,000⌋ credits,
    * TOPUP_SEPAY, BANK → student) and marks it RESOLVED. The row is locked, so it is resolved once.
    */
-  async assign(actorId: string, rawId: string, dto: AssignPaymentDto): Promise<SepayTransaction> {
+  async assign(
+    actorId: string,
+    rawId: string,
+    dto: AssignPaymentDto,
+  ): Promise<Audited<SepayTransaction>> {
     const id = transferId(rawId);
     ensureFound(
       await this.prisma.student.findUnique({ where: { id: dto.studentId }, select: { id: true } }),
@@ -226,11 +231,15 @@ export class PaymentsService {
     });
 
     await this.notifyPaid(settled, 'Kế toán đã ghi nhận khoản chuyển khoản của bạn.');
-    return this.getTransfer(id);
+    return this.resolved(id);
   }
 
   /** FR-TOP-07: an accountant sets an UNMATCHED transfer aside with a reason; no wallet changes. */
-  async ignore(actorId: string, rawId: string, dto: IgnorePaymentDto): Promise<SepayTransaction> {
+  async ignore(
+    actorId: string,
+    rawId: string,
+    dto: IgnorePaymentDto,
+  ): Promise<Audited<SepayTransaction>> {
     const id = transferId(rawId);
     await this.prisma.$transaction(async (tx) => {
       await this.lockUnmatched(tx, id);
@@ -244,7 +253,7 @@ export class PaymentsService {
         },
       });
     });
-    return this.getTransfer(id);
+    return this.resolved(id);
   }
 
   private async lockUnmatched(tx: Prisma.TransactionClient, id: bigint) {
@@ -260,13 +269,26 @@ export class PaymentsService {
     return row;
   }
 
-  private async getTransfer(id: bigint): Promise<SepayTransaction> {
-    return toTransfer(
+  /** The resolved transfer; lockUnmatched() guarantees it was UNMATCHED before. */
+  private async resolved(id: bigint): Promise<Audited<SepayTransaction>> {
+    const after = toTransfer(
       await this.prisma.sepayTransaction.findUniqueOrThrow({
         where: { id },
         include: transferInclude,
       }),
     );
+    return new Audited(after, {
+      ...after,
+      status: SepayTxStatus.UNMATCHED,
+      creditedCredits: null,
+      remainderVnd: null,
+      resolvedById: null,
+      resolvedByName: null,
+      resolvedAt: null,
+      resolutionNote: null,
+      studentId: null,
+      studentName: null,
+    });
   }
 
   /** FR-TOP-05, FR-NOT-03: after the commit, tell the open SSE streams and the parents. */

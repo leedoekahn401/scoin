@@ -14,6 +14,7 @@ import {
   isUniqueViolation,
   ruleViolation,
 } from '../../common/errors/http-errors';
+import { Audited } from '../../common/http/audited';
 import { paymentCode } from '../../common/utils/codes';
 import { creditsToVnd } from '../../common/utils/money';
 import { prisma } from '../../prisma';
@@ -222,18 +223,17 @@ export class TopupsService {
   }
 
   /** BR-06: the accountant has checked the mismatch; the top-up leaves the review list. */
-  async markReviewed(id: string): Promise<TopUp> {
-    ensureFound(
-      await this.prisma.topUp.findUnique({ where: { id }, select: { id: true } }),
+  async markReviewed(id: string): Promise<Audited<TopUp>> {
+    const current = ensureFound(
+      await this.prisma.topUp.findUnique({ where: { id }, include: withStudent }),
       'Top-up',
     );
-    return toTopUp(
-      await this.prisma.topUp.update({
-        where: { id },
-        data: { needsReview: false },
-        include: withStudent,
-      }),
-    );
+    const updated = await this.prisma.topUp.update({
+      where: { id },
+      data: { needsReview: false },
+      include: withStudent,
+    });
+    return new Audited(toTopUp(updated), toTopUp(current));
   }
 
   private async assertLinked(parentId: string, studentId: string) {

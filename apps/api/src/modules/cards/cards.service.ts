@@ -1,6 +1,7 @@
 import { CardStatus, type Card as PrismaCard, type PrismaClient } from '@prisma/client';
 import type { Card, ChildDetail, PrintableCard } from '@schoolcoin/types';
 import { badRequest, ensureFound, forbidden } from '../../common/errors/http-errors';
+import { Audited } from '../../common/http/audited';
 import { cardCode } from '../../common/utils/codes';
 import { z } from '../../common/zod';
 import { prisma } from '../../prisma';
@@ -94,14 +95,14 @@ export class CardsService {
   }
 
   /** Locks an ACTIVE card and notifies linked parents in-app and by email (FR-ADM-02, FR-NOT-03). */
-  async lockByAdmin(cardId: string): Promise<Card> {
+  async lockByAdmin(cardId: string): Promise<Audited<Card>> {
     const existing = ensureFound(
       await this.prisma.card.findUnique({ where: { id: cardId } }),
       'Card',
     );
 
     if (existing.status !== CardStatus.ACTIVE) {
-      return toCard(existing);
+      return new Audited(toCard(existing), toCard(existing));
     }
 
     const updated = await this.prisma.card.update({
@@ -115,7 +116,7 @@ export class CardsService {
       reasonText: 'Nhà trường đã khóa thẻ. Thẻ mới sẽ được cấp tại văn phòng.',
     });
 
-    return toCard(updated);
+    return new Audited(toCard(updated), toCard(existing));
   }
 
   /** Returns printable card data for the requested students that have an ACTIVE card. */

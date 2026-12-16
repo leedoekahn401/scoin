@@ -10,6 +10,7 @@ import {
   type Transaction,
 } from '@schoolcoin/types';
 import { ensureFound } from '../../common/errors/http-errors';
+import { Audited } from '../../common/http/audited';
 import { randomToken, sha256 } from '../../common/utils/codes';
 import { startOfVnDay } from '../../common/utils/vn-day';
 import { prisma } from '../../prisma';
@@ -57,8 +58,11 @@ export class KioskService {
   }
 
   /** Revoking also ends the device's open sessions. */
-  async revoke(id: string, now: Date = new Date()): Promise<void> {
-    ensureFound(await this.prisma.kioskDevice.findUnique({ where: { id } }), 'Kiosk device');
+  async revoke(id: string, now: Date = new Date()): Promise<Audited<{ active: boolean }>> {
+    const { active } = ensureFound(
+      await this.prisma.kioskDevice.findUnique({ where: { id } }),
+      'Kiosk device',
+    );
     await this.prisma.$transaction([
       this.prisma.kioskDevice.update({ where: { id }, data: { active: false } }),
       this.prisma.kioskSession.updateMany({
@@ -66,6 +70,7 @@ export class KioskService {
         data: { endedAt: now },
       }),
     ]);
+    return new Audited({ active: false }, { active });
   }
 
   /** Greets the student before the PIN pad (docs/frontend/API-NOTES.md). */

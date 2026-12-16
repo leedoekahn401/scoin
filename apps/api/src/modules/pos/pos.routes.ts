@@ -1,5 +1,6 @@
 import { PERMISSIONS } from '@schoolcoin/types';
 import { Router } from 'express';
+import { Audited } from '../../common/http/audited';
 import { currentUser, idParam } from '../../common/http/request';
 import { route } from '../../common/http/route';
 import { createOrderSchema } from './dto/create-order.dto';
@@ -67,5 +68,10 @@ route(posRouter, {
   status: 200,
   body: voidOrderSchema,
   audit: { action: 'order.void', entity: 'Order' },
-  handler: (req) => posService.void(currentUser(req), idParam(req), req.body.reason),
+  handler: async (req) => {
+    const order = await posService.void(currentUser(req), idParam(req), req.body.reason);
+    // void() accepts only a COMPLETED order, so this is how it looked before.
+    const before = { status: 'COMPLETED', voidedAt: null, voidedById: null, voidReason: null };
+    return new Audited(order, { ...order, ...before });
+  },
 });

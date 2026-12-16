@@ -19,6 +19,7 @@ import {
   isUniqueViolation,
   ruleViolation,
 } from '../../common/errors/http-errors';
+import { Audited } from '../../common/http/audited';
 import { dateRange, paginate, type PageParams } from '../../common/http/query';
 import { hashSecret } from '../../common/utils/hash';
 import { prisma } from '../../prisma';
@@ -421,7 +422,7 @@ export class StudentsService {
   }
 
   /** FR-ADM-01, BR-14: edit or deactivate a student (balance must be 0 to deactivate). */
-  async update(id: string, dto: UpdateStudentDto): Promise<Student> {
+  async update(id: string, dto: UpdateStudentDto): Promise<Audited<Student>> {
     const current = ensureFound(
       await this.prisma.student.findUnique({
         where: { id },
@@ -458,7 +459,7 @@ export class StudentsService {
         },
         select: studentBaseSelect,
       });
-      return toStudent(updated);
+      return new Audited(toStudent(updated), toStudent(current));
     } catch (err) {
       if (isUniqueViolation(err, 'studentCode')) {
         throw conflict('STUDENT_CODE_TAKEN', 'Student code already exists', { studentCode });
