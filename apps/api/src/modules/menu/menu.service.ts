@@ -13,6 +13,7 @@ import type {
   UpdateMenuItemDto,
 } from '@schoolcoin/types';
 import { ensureFound } from '../../common/errors/http-errors';
+import { Audited } from '../../common/http/audited';
 import { vnToday } from '../../common/utils/vn-day';
 import { prisma } from '../../prisma';
 import type { ListMenuItemsQuery } from './dto/menu.dto';
@@ -67,8 +68,11 @@ export class MenuService {
     return toMenuCategory(created);
   }
 
-  async updateCategory(id: string, dto: UpdateCategoryDto): Promise<MenuCategory> {
-    ensureFound(await this.prisma.menuCategory.findUnique({ where: { id } }), 'Menu category');
+  async updateCategory(id: string, dto: UpdateCategoryDto): Promise<Audited<MenuCategory>> {
+    const current = ensureFound(
+      await this.prisma.menuCategory.findUnique({ where: { id } }),
+      'Menu category',
+    );
     const updated = await this.prisma.menuCategory.update({
       where: { id },
       data: {
@@ -77,7 +81,7 @@ export class MenuService {
         ...(dto.archived !== undefined && { archived: dto.archived }),
       },
     });
-    return toMenuCategory(updated);
+    return new Audited(toMenuCategory(updated), toMenuCategory(current));
   }
 
   async listItems(query: ListMenuItemsQuery): Promise<MenuItem[]> {
@@ -110,8 +114,11 @@ export class MenuService {
   }
 
   /** FR-MENU-02 / BR-13: price changes apply to new orders only; past orders keep snapshots. */
-  async updateItem(id: string, dto: UpdateMenuItemDto): Promise<MenuItem> {
-    ensureFound(await this.prisma.menuItem.findUnique({ where: { id } }), 'Menu item');
+  async updateItem(id: string, dto: UpdateMenuItemDto): Promise<Audited<MenuItem>> {
+    const current = ensureFound(
+      await this.prisma.menuItem.findUnique({ where: { id } }),
+      'Menu item',
+    );
     if (dto.categoryId !== undefined) {
       ensureFound(
         await this.prisma.menuCategory.findUnique({ where: { id: dto.categoryId } }),
@@ -130,7 +137,7 @@ export class MenuService {
         ...(dto.archived !== undefined && { archived: dto.archived }),
       },
     });
-    return toMenuItem(updated);
+    return new Audited(toMenuItem(updated), toMenuItem(current));
   }
 
   /** FR-MENU-03: mark or clear sold-out for the current Asia/Ho_Chi_Minh calendar day only. */

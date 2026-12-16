@@ -23,7 +23,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('Admin audit log routes (FR-AUD-02)', () => {
   describe('authorization', () => {
-    it('allows only ADMIN to search audit logs', async () => {
+    it('allows only ADMIN to search audit logs (US-ADM-08-AC4)', async () => {
       await request(app).get('/api/v1/admin/audit-logs').expect(401);
       await request(app).get('/api/v1/admin/audit-logs').set(parentAuth).expect(403);
       await request(app).get('/api/v1/admin/audit-logs').set(accountantAuth).expect(403);
@@ -47,7 +47,7 @@ describe('Admin audit log routes (FR-AUD-02)', () => {
       expect(badRange.body.error.code).toBe('VALIDATION_FAILED');
     });
 
-    it('returns paginated audit logs mapped to wire shape with newest first', async () => {
+    it('returns paginated audit logs mapped to wire shape with newest first (US-ADM-08-AC3)', async () => {
       const findManySpy = jest.spyOn(prisma.auditLog, 'findMany').mockResolvedValue([
         {
           id: 42n,
@@ -118,7 +118,7 @@ describe('Admin audit log routes (FR-AUD-02)', () => {
       });
     });
 
-    it('applies actorId, entity, single action prefix and Vietnam date range filters', async () => {
+    it('applies actorId, entity, single action prefix and Vietnam date range filters (US-ADM-08-AC3)', async () => {
       const findManySpy = jest.spyOn(prisma.auditLog, 'findMany').mockResolvedValue([] as never);
       const countSpy = jest.spyOn(prisma.auditLog, 'count').mockResolvedValue(0 as never);
 

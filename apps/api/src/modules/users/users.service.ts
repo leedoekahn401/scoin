@@ -16,6 +16,7 @@ import {
   forbidden,
   isUniqueViolation,
 } from '../../common/errors/http-errors';
+import { Audited } from '../../common/http/audited';
 import type { AuthUser } from '../../common/http/auth';
 import { paginate } from '../../common/http/query';
 import { hashSecret } from '../../common/utils/hash';
@@ -139,7 +140,7 @@ export class UsersService {
     }
   }
 
-  async update(actor: AuthUser, id: string, dto: UpdateUserDto): Promise<UserProfile> {
+  async update(actor: AuthUser, id: string, dto: UpdateUserDto): Promise<Audited<UserProfile>> {
     const target = ensureFound(
       await this.prisma.user.findUnique({ where: { id }, select: userProfileSelect }),
       'User',
@@ -193,7 +194,7 @@ export class UsersService {
         });
         return user;
       });
-      return toUserProfile(updated);
+      return new Audited(toUserProfile(updated), toUserProfile(target));
     }
 
     const updated = await this.prisma.user.update({
@@ -201,7 +202,7 @@ export class UsersService {
       data,
       select: userProfileSelect,
     });
-    return toUserProfile(updated);
+    return new Audited(toUserProfile(updated), toUserProfile(target));
   }
 }
 

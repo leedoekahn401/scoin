@@ -8,11 +8,14 @@ import { createApp } from '../src/app';
 import { config } from '../src/config';
 import { jobsService } from '../src/modules/jobs/jobs.service';
 import { ledgerService } from '../src/modules/wallet/ledger.service';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
 
 // BE-1 sprint 1–2: SePay webhook (FR-TOP-03, 04), live status (FR-TOP-05), unmatched list
 // (FR-TOP-06), cash top-up (FR-TOP-08), expiry (FR-TOP-09) and the parent's list (FR-TOP-10).
 describe('Money in: SePay webhook, SSE, expiry, cash', () => {
+  // No real SMTP: its DNS lookup can outlast the test timeout.
+  beforeAll(() => jest.spyOn(mailService, 'send').mockResolvedValue(undefined));
   const app = createApp();
   let server: Server;
   let base: string;
@@ -86,7 +89,7 @@ describe('Money in: SePay webhook, SSE, expiry, cash', () => {
     return res.text();
   }
 
-  it('credits a SePay transfer once and answers {"success": true} (FR-TOP-03, 04, NFR-REL-03)', async () => {
+  it('credits a SePay transfer once and answers {"success": true} (FR-TOP-03, 04, NFR-REL-03) (US-SYS-01-AC2, US-SYS-01-AC3)', async () => {
     const before = await balance();
     const { id, paymentCode } = await startTopUp(50);
     const transferId = ++sepayId;
@@ -120,11 +123,11 @@ describe('Money in: SePay webhook, SSE, expiry, cash', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('rejects a webhook without the API key', async () => {
+  it('rejects a webhook without the API key (US-SYS-01-AC1)', async () => {
     await request(app).post('/api/v1/webhooks/sepay').send({}).expect(401);
   });
 
-  it('stores outgoing and code-less transfers without touching a wallet', async () => {
+  it('stores outgoing and code-less transfers without touching a wallet (US-SYS-01-AC5, US-SYS-01-AC6, US-ACC-02-AC1)', async () => {
     const before = await balance();
     const outId = ++sepayId;
     await webhook({
@@ -159,7 +162,7 @@ describe('Money in: SePay webhook, SSE, expiry, cash', () => {
     expect(await balance()).toBe(before);
   });
 
-  it('pushes PAID on the SSE stream when the transfer lands (FR-TOP-05)', async () => {
+  it('pushes PAID on the SSE stream when the transfer lands (FR-TOP-05) (US-PAR-03-AC5)', async () => {
     const { id, paymentCode } = await startTopUp(20);
     const stream = openStream(id);
     await new Promise((r) => setTimeout(r, 200));
@@ -179,7 +182,7 @@ describe('Money in: SePay webhook, SSE, expiry, cash', () => {
     expect(await openStream(id)).toContain('event: PAID');
   });
 
-  it('expires unpaid top-ups and pushes EXPIRED (FR-TOP-09)', async () => {
+  it('expires unpaid top-ups and pushes EXPIRED (FR-TOP-09) (US-SYS-02-AC1)', async () => {
     const { id } = await startTopUp(15);
     await prisma.topUp.update({ where: { id }, data: { expiresAt: new Date(Date.now() - 1000) } });
     const stream = openStream(id);
@@ -194,7 +197,7 @@ describe('Money in: SePay webhook, SSE, expiry, cash', () => {
     expect(await jobsService.expireTopUps()).not.toContain(id);
   });
 
-  it('lists the parent’s recent top-ups, newest first (FR-TOP-10)', async () => {
+  it('lists the parent’s recent top-ups, newest first (FR-TOP-10) (US-PAR-04-AC1, US-PAR-04-AC2)', async () => {
     const { id } = await startTopUp(12);
 
     const res = await request(app).get('/api/v1/parent/topups').set(asParent()).expect(200);
@@ -204,9 +207,14 @@ describe('Money in: SePay webhook, SSE, expiry, cash', () => {
     expect(list.length).toBeLessThanOrEqual(30);
     const sorted = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     expect(list).toEqual(sorted);
+    const { parentId } = await prisma.topUp.findUniqueOrThrow({ where: { id } });
+    const children = await prisma.parentStudent.findMany({ where: { parentId } });
+    const childIds = children.map((c) => c.studentId);
+    expect(list.every((t) => childIds.includes(t.studentId))).toBe(true);
+    expect(await prisma.topUp.count({ where: { studentId: { notIn: childIds } } })).not.toBe(0);
   });
 
-  it('records a cash top-up with a receipt number (FR-TOP-08)', async () => {
+  it('records a cash top-up with a receipt number (FR-TOP-08) (US-ACC-01-AC1, US-ACC-01-AC2, US-ACC-01-AC3)', async () => {
     const before = await balance();
 
     const res = await request(app)

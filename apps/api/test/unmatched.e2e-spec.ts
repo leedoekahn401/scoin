@@ -5,11 +5,14 @@ import request from 'supertest';
 import { createApp } from '../src/app';
 import { config } from '../src/config';
 import { ledgerService } from '../src/modules/wallet/ledger.service';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
 
 // UC-15 / FR-TOP-07 (assign or ignore an unmatched transfer), UC-16 / FR-RFD-01 (refunds),
 // BR-06 (top-ups paid with the wrong amount) and BR-10 (adjustments).
 describe('Unmatched payments and refunds', () => {
+  // No real SMTP: its DNS lookup can outlast the test timeout.
+  beforeAll(() => jest.spyOn(mailService, 'send').mockResolvedValue(undefined));
   const app = createApp();
   let accountantToken: string;
   let parentToken: string;
@@ -70,7 +73,7 @@ describe('Unmatched payments and refunds', () => {
     request(app).post('/api/v1/admin/refunds').set(asAccountant()).send(body);
 
   describe('FR-TOP-07', () => {
-    it('assigns an unmatched transfer: credits ⌊VND/1000⌋, RESOLVED, names the student', async () => {
+    it('assigns an unmatched transfer: credits ⌊VND/1000⌋, RESOLVED, names the student (US-ACC-02-AC2)', async () => {
       const before = await balance();
       const id = await unmatched(45_600);
 
@@ -110,7 +113,7 @@ describe('Unmatched payments and refunds', () => {
       expect(listed.body.items).toContainEqual(expect.objectContaining({ id, studentId }));
     });
 
-    it('resolves a transfer once, even when two accountants act at the same moment', async () => {
+    it('resolves a transfer once, even when two accountants act at the same moment (US-ACC-02-AC4)', async () => {
       const before = await balance();
       const id = await unmatched(20_000);
 
@@ -123,7 +126,7 @@ describe('Unmatched payments and refunds', () => {
       await ignore(id, { reason: 'trùng' }).expect(409);
     });
 
-    it('ignores a transfer with a reason and leaves every wallet alone', async () => {
+    it('ignores a transfer with a reason and leaves every wallet alone (US-ACC-02-AC3)', async () => {
       const before = await balance();
       const id = await unmatched(30_000);
 
@@ -153,7 +156,7 @@ describe('Unmatched payments and refunds', () => {
   });
 
   describe('FR-RFD-01', () => {
-    it('refunds cash out of the office and bank transfers out of the bank', async () => {
+    it('refunds cash out of the office and bank transfers out of the bank (US-ACC-04-AC1)', async () => {
       const before = await balance();
       await assign(await unmatched(60_000), { studentId }).expect(200);
 
@@ -200,7 +203,7 @@ describe('Unmatched payments and refunds', () => {
       expect(list.body[1]).toMatchObject({ id: cash.body.id });
     });
 
-    it('never takes a balance below 0 and keeps nothing of a refused refund', async () => {
+    it('never takes a balance below 0 and keeps nothing of a refused refund (US-ACC-04-AC2, US-ACC-04-AC3)', async () => {
       const before = await balance();
       const refundsBefore = await prisma.refund.count();
 
@@ -238,7 +241,7 @@ describe('Unmatched payments and refunds', () => {
     const reviewList = () =>
       request(app).get('/api/v1/admin/topups/review').set(asAccountant()).expect(200);
 
-    it('lists only mismatched top-ups, with the amount received, until marked reviewed', async () => {
+    it('lists only mismatched top-ups, with the amount received, until marked reviewed (US-ACC-03-AC1, US-ACC-03-AC2, US-ACC-03-AC3)', async () => {
       const exact = await paidTopUp(10, 10_000);
       const short = await paidTopUp(20, 15_500);
 
@@ -275,7 +278,7 @@ describe('Unmatched payments and refunds', () => {
     const adjust = (body: object) =>
       request(app).post('/api/v1/admin/adjustments').set(asAccountant()).send(body);
 
-    it('adds and removes credits against the ADJUSTMENT wallet and lists them', async () => {
+    it('adds and removes credits against the ADJUSTMENT wallet and lists them (US-ACC-05-AC1)', async () => {
       const before = await balance();
       const up = await adjust({ studentId, amountCredits: 7, reason: 'Sửa lỗi hủy đơn' }).expect(
         201,
@@ -311,7 +314,7 @@ describe('Unmatched payments and refunds', () => {
       expect(list.body[1]).toMatchObject({ id: up.body.id, amountCredits: 7 });
     });
 
-    it('never takes a balance below 0 and validates the input', async () => {
+    it('never takes a balance below 0 and validates the input (US-ACC-05-AC2, US-ACC-05-AC3)', async () => {
       const before = await balance();
       const res = await adjust({ studentId, amountCredits: -(before + 1), reason: 'x' }).expect(
         422,

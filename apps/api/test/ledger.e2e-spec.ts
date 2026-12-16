@@ -58,7 +58,7 @@ describe('Double-entry ledger', () => {
   }
 
   describe('posting', () => {
-    it('a bank top-up is one transaction: -100 on the bank wallet, +100 on the student', async () => {
+    it('a bank top-up is one transaction: -100 on the bank wallet, +100 on the student (US-SYS-03-AC1)', async () => {
       const { studentId, walletId } = await newStudent();
       const bankBefore = await balance(
         await prisma.$transaction((tx) => ledger.schoolWalletId(tx, 'BANK')),
@@ -77,7 +77,7 @@ describe('Double-entry ledger', () => {
       expect(await balance(walletId)).toBe(100);
     });
 
-    it('a purchase pays the cafeteria, and its void pays the student back', async () => {
+    it('a purchase pays the cafeteria, and its void pays the student back (US-SYS-03-AC1, US-PAR-02-AC2)', async () => {
       const { studentId, walletId } = await newStudent();
       await credit(move(studentId, LedgerType.TOPUP_CASH, 50));
 
@@ -125,7 +125,7 @@ describe('Double-entry ledger', () => {
       ]);
     });
 
-    it('rejects a debit above the balance and writes nothing', async () => {
+    it('rejects a debit above the balance and writes nothing (US-SYS-03-AC4)', async () => {
       const { studentId, walletId } = await newStudent();
       await credit(move(studentId, LedgerType.TOPUP_CASH, 20));
       const before = await prisma.ledgerTransaction.count();
@@ -144,7 +144,7 @@ describe('Double-entry ledger', () => {
       expect(await balance(walletId)).toBe(20);
     });
 
-    it('posts a business event at most once', async () => {
+    it('posts a business event at most once (US-SYS-03-AC5)', async () => {
       const { studentId, walletId } = await newStudent();
       const topUp = move(studentId, LedgerType.TOPUP_SEPAY, 10);
       await credit(topUp);
@@ -171,7 +171,7 @@ describe('Double-entry ledger', () => {
     /** Runs raw SQL in its own transaction, so deferred checks fire at its COMMIT. */
     const inTx = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) => prisma.$transaction(fn);
 
-    it('rejects editing a wallet balance directly', async () => {
+    it('rejects editing a wallet balance directly (US-SYS-03-AC2)', async () => {
       const { walletId } = await newStudent();
 
       await expect(
@@ -188,7 +188,7 @@ describe('Double-entry ledger', () => {
       expect(await balance(walletId)).toBe(0);
     });
 
-    it('rejects a transaction that is not exactly one -amount and one +amount entry', async () => {
+    it('rejects a transaction that is not exactly one -amount and one +amount entry (US-SYS-03-AC1)', async () => {
       const { walletId } = await newStudent();
       const cafeteria = await inTx((tx) => ledger.schoolWalletId(tx, 'CAFETERIA'));
 
@@ -222,7 +222,7 @@ describe('Double-entry ledger', () => {
       expect(await balance(walletId)).toBe(0);
     });
 
-    it('never lets a student wallet go below 0, even when the entries are written by hand', async () => {
+    it('never lets a student wallet go below 0, even when the entries are written by hand (US-SYS-03-AC4)', async () => {
       const { walletId } = await newStudent();
       const cafeteria = await inTx((tx) => ledger.schoolWalletId(tx, 'CAFETERIA'));
       const id = randomUUID();
@@ -237,7 +237,7 @@ describe('Double-entry ledger', () => {
       ).rejects.toThrow('wallets_student_balance_non_negative');
     });
 
-    it('keeps ledger rows append-only', async () => {
+    it('keeps ledger rows append-only (US-SYS-03-AC3)', async () => {
       const { studentId } = await newStudent();
       const { transactionId } = await credit(move(studentId, LedgerType.TOPUP_CASH, 10));
 
@@ -254,7 +254,7 @@ describe('Double-entry ledger', () => {
   });
 
   describe('concurrency', () => {
-    it('20 parallel 10-credit purchases on a 100-credit wallet: 10 succeed, never below 0', async () => {
+    it('20 parallel 10-credit purchases on a 100-credit wallet: 10 succeed, never below 0 (US-SYS-03-AC4)', async () => {
       const { studentId, walletId } = await newStudent();
       await credit(move(studentId, LedgerType.TOPUP_CASH, 100));
 

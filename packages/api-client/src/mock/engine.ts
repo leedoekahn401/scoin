@@ -10,6 +10,7 @@ import {
   REQUESTS_PER_DAY,
   REQUEST_EXPIRY_DAYS,
   REQUEST_NOTE_MAX,
+  REQUEST_PRESETS,
   RULES,
   RequestStatus,
   Role,
@@ -1292,7 +1293,9 @@ export class MockEngine {
 
   kioskCreateRequest(ctx: Ctx, dto: KioskCreateRequestDto): CreditRequest {
     const s = this.kioskStudent(ctx);
-    const amount = requireInt(dto.amountCredits, 'amountCredits', 1, 2000);
+    const amount = dto.amountCredits;
+    if (!REQUEST_PRESETS.some((preset) => preset === amount))
+      fail(ErrorCode.VALIDATION_FAILED, 'Amount not offered', { field: 'amountCredits' });
     const note = dto.note?.trim() || null;
     if (note && note.length > REQUEST_NOTE_MAX)
       fail(ErrorCode.VALIDATION_FAILED, 'Note too long', { field: 'note' });

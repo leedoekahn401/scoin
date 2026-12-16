@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { hashSecret } from '../src/common/utils/hash';
+import { kioskService } from '../src/modules/kiosk/kiosk.service';
 import { walletService as wallets } from '../src/modules/wallet/wallet.service';
 import { prisma } from '../src/prisma';
 
@@ -83,7 +84,7 @@ describe('Kiosk (UC-10)', () => {
 
   afterAll(() => prisma.$disconnect());
 
-  it('keeps the device key out of the audit log', async () => {
+  it('keeps the device key out of the audit log (US-ADM-07-AC1)', async () => {
     const device = await registerDevice();
     expect(device.deviceKey).toEqual(expect.any(String));
 
@@ -96,7 +97,7 @@ describe('Kiosk (UC-10)', () => {
     expect(audit.after).toEqual({ id: device.id, name: device.name });
   });
 
-  it('rejects calls without a registered device key', async () => {
+  it('rejects calls without a registered device key (US-KIO-01-AC5)', async () => {
     const missing = await request(app).post('/api/v1/kiosk/cards/identify').send({ cardCode });
     expect([missing.status, code(missing)]).toEqual([401, 'KIOSK_UNKNOWN']);
 
@@ -107,7 +108,7 @@ describe('Kiosk (UC-10)', () => {
     expect([wrong.status, code(wrong)]).toEqual([401, 'KIOSK_UNKNOWN']);
   });
 
-  it('identifies the card, signs in with the PIN and shows the home screen', async () => {
+  it('identifies the card, signs in with the PIN and shows the home screen (US-KIO-01-AC1, US-KIO-02-AC1, US-KIO-05-AC2)', async () => {
     const { deviceKey } = await registerDevice();
 
     const card = await request(app)
@@ -174,7 +175,43 @@ describe('Kiosk (UC-10)', () => {
     expect([after.status, code(after)]).toEqual([401, 'KIOSK_SESSION_EXPIRED']);
   });
 
-  it('rejects an expired session', async () => {
+  it('shows the last 10 transactions and the requests of the last 7 days (US-KIO-02-AC2, US-KIO-04-AC1)', async () => {
+    const student = await prisma.student.create({
+      data: {
+        studentCode: `K${randomUUID().slice(0, 8)}`,
+        fullName: 'Học sinh nhiều giao dịch',
+        className: '7B',
+        wallet: { create: {} },
+      },
+    });
+    for (let amountCredits = 1; amountCredits <= 11; amountCredits++) {
+      await prisma.$transaction((tx) =>
+        wallets.credit(tx, {
+          studentId: student.id,
+          amountCredits,
+          type: LedgerType.TOPUP_CASH,
+          refType: 'TOP_UP',
+          refId: randomUUID(),
+        }),
+      );
+    }
+    const now = Date.now();
+    const daysAgo = (days: number) => new Date(now - days * 86_400_000);
+    await prisma.creditRequest.createMany({
+      data: [
+        { createdAt: daysAgo(6), status: 'DECLINED' as const, declineReason: 'Đã đủ xu' },
+        { createdAt: daysAgo(8), status: 'EXPIRED' as const },
+      ].map((r) => ({ ...r, studentId: student.id, amountCredits: 20, expiresAt: daysAgo(0) })),
+    });
+
+    const me = await kioskService.me(student.id, new Date(now));
+
+    expect(me.transactions.map((t) => t.amountCredits)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+    expect(me.requests).toHaveLength(1);
+    expect(me.requests[0]).toMatchObject({ status: 'DECLINED', declineReason: 'Đã đủ xu' });
+  });
+
+  it('rejects an expired session (US-KIO-05-AC3)', async () => {
     const { deviceKey } = await registerDevice();
     const session = await signIn(deviceKey);
     expect(session.status).toBe(201);
@@ -190,7 +227,7 @@ describe('Kiosk (UC-10)', () => {
     expect([res.status, code(res)]).toEqual([401, 'KIOSK_SESSION_EXPIRED']);
   });
 
-  it('lists devices and revokes one, ending its sessions', async () => {
+  it('lists devices and revokes one, ending its sessions (US-ADM-07-AC2, US-KIO-01-AC5)', async () => {
     const device = await registerDevice('To revoke');
     expect((await signIn(device.deviceKey)).status).toBe(201);
 

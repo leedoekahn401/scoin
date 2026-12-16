@@ -176,7 +176,7 @@ describe('Admin menu routes (FR-MENU-01..03)', () => {
       );
     });
 
-    it('POST /api/v1/admin/menu/items validates input, checks category exists, and creates item', async () => {
+    it('POST /api/v1/admin/menu/items validates input, checks category exists, and creates item (US-MGR-01-AC2)', async () => {
       await request(app)
         .post('/api/v1/admin/menu/items')
         .set(managerAuth)
@@ -242,7 +242,7 @@ describe('Admin menu routes (FR-MENU-01..03)', () => {
   });
 
   describe('sold-out (FR-MENU-03)', () => {
-    it('POST marks item sold out for today (VN calendar day) and DELETE clears it', async () => {
+    it('POST marks item sold out for today (VN calendar day) and DELETE clears it (US-MGR-02-AC3)', async () => {
       const today = vnToday();
       jest.spyOn(prisma.menuItem, 'findUnique').mockResolvedValue(itemRow as never);
       const updateSpy = jest

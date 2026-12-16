@@ -16,6 +16,7 @@ import {
   notFound,
   ruleViolation,
 } from '../../common/errors/http-errors';
+import { Audited } from '../../common/http/audited';
 import { sha256 } from '../../common/utils/codes';
 import { hashSecret } from '../../common/utils/hash';
 import { config } from '../../config';
@@ -185,13 +186,14 @@ export class FamiliesService {
   }
 
   /** FR-FAM-05: unlink a parent account from a student. */
-  async unlinkParent(studentId: string, parentId: string): Promise<void> {
+  async unlinkParent(studentId: string, parentId: string): Promise<Audited<null>> {
     const deleted = await this.prisma.parentStudent.deleteMany({
       where: { studentId, parentId },
     });
     if (deleted.count === 0) {
       throw notFound('Parent-student link');
     }
+    return new Audited(null, { parentId });
   }
 }
 

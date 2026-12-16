@@ -76,7 +76,7 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
         .expect(400);
     });
 
-    it('creates a preset parent, stores a 12-hour setup token, links students and sends email', async () => {
+    it('creates a preset parent, stores a 12-hour setup token, links students and sends email (US-ADM-04-AC1, US-AUTH-02-AC1)', async () => {
       jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
       jest.spyOn(prisma.student, 'findMany').mockResolvedValue([
         { id: studentId1, _count: { parents: 0 } },
@@ -134,7 +134,7 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
       expect(expiresMs).toBeLessThanOrEqual(after + expectedMs + 1000);
     });
 
-    it('rejects unknown students (404), >2 parents (422), and duplicate emails (409)', async () => {
+    it('rejects unknown students (404), >2 parents (422), and duplicate emails (409) (US-ADM-04-AC2, US-ADM-04-AC3)', async () => {
       jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
 
       jest.spyOn(prisma.student, 'findMany').mockResolvedValueOnce([] as never);
@@ -185,7 +185,7 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
   });
 
   describe('POST /api/v1/admin/students/:id/parents (FR-FAM-03)', () => {
-    it('links an existing parent and enforces max 2 parents and no duplicates', async () => {
+    it('links an existing parent and enforces max 2 parents and no duplicates (US-ADM-04-AC3, US-ADM-04-AC4)', async () => {
       jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
 
       const linkedAt = new Date('2026-02-02T00:00:00.000Z');
@@ -262,7 +262,7 @@ describe('Admin families routes (FR-FAM-01, FR-FAM-03, FR-FAM-05)', () => {
   });
 
   describe('DELETE /api/v1/admin/students/:id/parents/:parentId (FR-FAM-05)', () => {
-    it('unlinks a parent (204) or returns 404 when not linked', async () => {
+    it('unlinks a parent (204) or returns 404 when not linked (US-ADM-04-AC5)', async () => {
       await request(app)
         .delete(`/api/v1/admin/students/bad-id/parents/${parentId1}`)
         .set(adminAuth)

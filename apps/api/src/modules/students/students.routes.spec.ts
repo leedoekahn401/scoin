@@ -108,7 +108,7 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
   });
 
   describe('POST /api/v1/admin/students', () => {
-    it('creates a student with a 0-credit wallet and maps duplicate studentCode to 409', async () => {
+    it('creates a student with a 0-credit wallet and maps duplicate studentCode to 409 (US-ADM-01-AC1, US-ADM-01-AC2)', async () => {
       const createSpy = jest
         .spyOn(prisma.student, 'create')
         .mockResolvedValueOnce({ ...studentRow, pinHash: null } as never);
@@ -157,7 +157,7 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
   });
 
   describe('POST /api/v1/admin/students/import', () => {
-    it('skips header row and returns per-row results', async () => {
+    it('skips header row and returns per-row results (US-ADM-01-AC3)', async () => {
       const p2002 = new Prisma.PrismaClientKnownRequestError('Unique constraint', {
         code: 'P2002',
         clientVersion: '6.19.3',
@@ -315,7 +315,7 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
   });
 
   describe('PATCH /api/v1/admin/students/:id & PUT /pin', () => {
-    it('enforces BR-14 (balance must be 0 to deactivate)', async () => {
+    it('enforces BR-14 (balance must be 0 to deactivate) (US-ADM-01-AC4)', async () => {
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
         ...studentRow,
         wallet: { balanceCredits: 25 },
@@ -347,7 +347,7 @@ describe('Admin students routes (FR-ADM-01, FR-ADM-03)', () => {
       expect(ok.body.active).toBe(false);
     });
 
-    it('hashes the 4-digit PIN, clears lockout, and returns 204', async () => {
+    it('hashes the 4-digit PIN, clears lockout, and returns 204 (US-ADM-03-AC1, US-ADM-03-AC2)', async () => {
       await request(app)
         .put(`/api/v1/admin/students/${studentRow.id}/pin`)
         .set(adminAuth)

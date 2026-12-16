@@ -34,7 +34,7 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
       await request(app).get('/api/v1/notifications').set(cashierAuth).expect(403);
     });
 
-    it('GET /api/v1/notifications lists notifications with unreadCount', async () => {
+    it('GET /api/v1/notifications lists notifications with unreadCount (US-PAR-09-AC2)', async () => {
       const createdAt = new Date('2026-03-01T02:00:00.000Z');
       jest.spyOn(prisma.notification, 'findMany').mockResolvedValue([
         {
@@ -70,7 +70,7 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
       });
     });
 
-    it('PATCH /api/v1/notifications/:id/read marks own notification read and 404s others', async () => {
+    it('PATCH /api/v1/notifications/:id/read marks own notification read and 404s others (US-PAR-09-AC3, US-PAR-09-AC4)', async () => {
       await request(app).patch('/api/v1/notifications/bad-id/read').set(parentAuth).expect(400);
 
       jest.spyOn(prisma.notification, 'findUnique').mockResolvedValueOnce(null);
@@ -104,7 +104,7 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
       expect(updateSpy).not.toHaveBeenCalled();
     });
 
-    it('POST /api/v1/notifications/read-all marks all unread notifications read', async () => {
+    it('POST /api/v1/notifications/read-all marks all unread notifications read (US-PAR-09-AC3)', async () => {
       const updateManySpy = jest
         .spyOn(prisma.notification, 'updateMany')
         .mockResolvedValue({ count: 4 });
@@ -118,7 +118,7 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
   });
 
   describe('Alert delivery and email templates (FR-NOT-02..04)', () => {
-    it('checkLowBalance alerts once in-app + email, respects emailPrefs, and re-arms on recovery', async () => {
+    it('checkLowBalance alerts once in-app + email, respects emailPrefs, and re-arms on recovery (US-PAR-07-AC2, US-PAR-07-AC4, US-PAR-09-AC1, US-PAR-10-AC1)', async () => {
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
         fullName: 'Khang <7A1>',
         lowBalanceThreshold: 20,
@@ -167,7 +167,7 @@ describe('Notifications routes and alerts (FR-NOT-01..04)', () => {
       expect(mailSpy).not.toHaveBeenCalled();
     });
 
-    it('renders and delivers emailNewRequest, topUpPaid, and cardLocked templates', async () => {
+    it('renders and delivers emailNewRequest, topUpPaid, and cardLocked templates (US-PAR-09-AC1, US-PAR-03-AC6)', async () => {
       const mailSpy = jest.spyOn(mailService, 'send').mockResolvedValue();
       jest.spyOn(prisma.notification, 'createMany').mockResolvedValue({ count: 1 });
 

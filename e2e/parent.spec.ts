@@ -14,7 +14,7 @@ async function openResetLink(page: Page, email: string) {
   await expect(page).toHaveURL(/\/reset-password\?token=[A-Za-z0-9_-]{43}$/);
 }
 
-test('parent tops up a child and sees the credited balance', async ({ page }) => {
+test('parent tops up a child and sees the credited balance (US-PAR-03-AC5)', async ({ page }) => {
   await signInParent(page);
 
   await expect(page.getByRole('heading', { name: 'Chào Lan' })).toBeVisible();
@@ -32,7 +32,9 @@ test('parent tops up a child and sees the credited balance', async ({ page }) =>
   await expect(page.getByText('Số dư mới: 76 xu')).toBeVisible();
 });
 
-test('parent recovers a forgotten password and signs in with the new one', async ({ page }) => {
+test('parent recovers a forgotten password and signs in with the new one (US-AUTH-03-AC3)', async ({
+  page,
+}) => {
   await openResetLink(page, 'lan.nguyen@gmail.com');
 
   await expect(page.getByRole('heading', { name: 'Đặt mật khẩu' })).toBeVisible();
@@ -63,7 +65,9 @@ test('parent recovers a forgotten password and signs in with the new one', async
   await expect(page.getByRole('heading', { name: 'Chào Lan' })).toBeVisible();
 });
 
-test('password reset validates the form and rejects bad or reused links', async ({ page }) => {
+test('password reset validates the form and rejects bad or reused links (US-AUTH-02-AC3, US-AUTH-03-AC1, US-AUTH-03-AC4)', async ({
+  page,
+}) => {
   // No token in the link.
   await page.goto('/reset-password');
   await expect(page.getByText(/không hợp lệ hoặc bị thiếu mã xác nhận/)).toBeVisible();
@@ -111,7 +115,9 @@ test('password reset validates the form and rejects bad or reused links', async 
   await expect(page.getByText(/đã hết hạn hoặc đã được sử dụng/)).toBeVisible();
 });
 
-test('sign-in rejects a wrong password and protects signed-in pages', async ({ page }) => {
+test('sign-in rejects a wrong password and protects signed-in pages (US-AUTH-01-AC2, US-AUTH-01-AC7)', async ({
+  page,
+}) => {
   await page.goto('/account');
   await expect(page).toHaveURL(/\/login/);
 
@@ -123,7 +129,9 @@ test('sign-in rejects a wrong password and protects signed-in pages', async ({ p
   await expect(page.getByText('Nhập mật khẩu')).toBeVisible();
 });
 
-test('parent resumes a pending top-up, cancels it and sees the history', async ({ page }) => {
+test('parent resumes a pending top-up, cancels it and sees the history (US-PAR-03-AC9, US-PAR-04-AC1)', async ({
+  page,
+}) => {
   await signInParent(page);
 
   await expect(page.getByText('Bạn có một giao dịch nạp đang chờ thanh toán')).toBeVisible();
@@ -153,7 +161,33 @@ test('parent resumes a pending top-up, cancels it and sees the history', async (
   await expect(page.getByRole('row', { name: /300 xu Đã thanh toán/ })).toBeVisible();
 });
 
-test('parent approves a coin request with a different amount', async ({ page }) => {
+test('parent sees how to pay and reopens the same pending top-up (US-PAR-03-AC4, US-PAR-03-AC7)', async ({
+  page,
+}) => {
+  await signInParent(page);
+  await page.getByRole('link', { name: 'Nạp xu', exact: true }).first().click();
+  await page.getByRole('button', { name: /50xu/ }).click();
+  await page.getByRole('button', { name: 'Tạo mã QR' }).click();
+
+  const details = page.getByRole('group', { name: 'Thông tin chuyển khoản' });
+  for (const label of ['Ngân hàng', 'Số tài khoản', 'Chủ tài khoản', 'Nội dung chuyển khoản']) {
+    await expect(details.getByText(label, { exact: true })).toBeVisible();
+  }
+  await expect(details).toContainText(/50\.000/);
+  await expect(page.getByAltText('Mã QR chuyển khoản')).toBeAttached();
+  await expect(page.getByText(/Mã hết hạn sau (30:00|29:\d\d)/)).toBeVisible();
+  const code = (await details.textContent())!.match(/SC\d{8}/)![0];
+  const topUpUrl = page.url();
+
+  await page.goto('/topups');
+  await page.goto(topUpUrl);
+  await expect(details).toContainText(code);
+  await expect(page.getByText('Chờ thanh toán')).toBeVisible();
+});
+
+test('parent approves a coin request with a different amount (US-PAR-05-AC2, US-PAR-05-AC3)', async ({
+  page,
+}) => {
   await signInParent(page);
   await page.getByRole('link', { name: /^Yêu cầu/ }).click();
   await expect(page.getByRole('heading', { name: 'Yêu cầu xin xu' })).toBeVisible();
@@ -177,7 +211,7 @@ test('parent approves a coin request with a different amount', async ({ page }) 
   await expect(page.getByText(/Nguyễn Thị Lan đã đồng ý · vừa/)).toBeVisible();
 });
 
-test('parent declines a coin request with a reason', async ({ page }) => {
+test('parent declines a coin request with a reason (US-PAR-05-AC5)', async ({ page }) => {
   await signInParent(page);
   await page.goto('/requests');
 
@@ -192,7 +226,9 @@ test('parent declines a coin request with a reason', async ({ page }) => {
   await expect(page.getByText(/Nguyễn Thị Lan đã từ chối · vừa/)).toBeVisible();
 });
 
-test('parent reads notifications and marks them all as read', async ({ page }) => {
+test('parent reads notifications and marks them all as read (US-PAR-09-AC2, US-PAR-09-AC3)', async ({
+  page,
+}) => {
   await signInParent(page);
 
   const navLink = page.getByRole('navigation').getByRole('link', { name: /^Thông báo/ });
@@ -210,7 +246,9 @@ test('parent reads notifications and marks them all as read', async ({ page }) =
   await expect(page).toHaveURL(/\/requests/);
 });
 
-test('parent sets the daily limit and low-balance alert for a child', async ({ page }) => {
+test('parent sets the daily limit and low-balance alert for a child (US-PAR-06-AC2, US-PAR-07-AC1)', async ({
+  page,
+}) => {
   await signInParent(page);
   await page.getByRole('link', { name: 'Chi tiết' }).first().click();
   await expect(page.getByRole('heading', { name: 'Nguyễn Minh Anh' })).toBeVisible();
@@ -250,7 +288,7 @@ test('parent sets the daily limit and low-balance alert for a child', async ({ p
   ).not.toBeChecked();
 });
 
-test('parent locks a lost card', async ({ page }) => {
+test('parent locks a lost card (US-PAR-08-AC3)', async ({ page }) => {
   await signInParent(page);
   await page.goto('/children/stu_01');
 
@@ -267,7 +305,7 @@ test('parent locks a lost card', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Khóa thẻ ngay' })).toHaveCount(0);
 });
 
-test('parent chooses which emails to receive, per event type', async ({ page }) => {
+test('parent chooses which emails to receive, per event type (US-PAR-10-AC2)', async ({ page }) => {
   await signInParent(page);
   await page.getByRole('link', { name: 'Tài khoản' }).click();
   await expect(page.getByRole('heading', { name: 'Email thông báo' })).toBeVisible();
@@ -296,7 +334,9 @@ test('parent chooses which emails to receive, per event type', async ({ page }) 
   await expect(page.getByRole('switch', { name: 'Thẻ của con bị khóa' })).not.toBeChecked();
 });
 
-test('parent edits the profile, changes the password and signs out', async ({ page }) => {
+test('parent edits the profile, changes the password and signs out (US-AUTH-06-AC1, US-AUTH-06-AC2)', async ({
+  page,
+}) => {
   await signInParent(page);
   await page.goto('/account');
 

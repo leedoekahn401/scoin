@@ -8,7 +8,7 @@ describe('vn-day', () => {
     );
   });
 
-  it('rolls over at VN midnight, not UTC midnight', () => {
+  it('rolls over at VN midnight, not UTC midnight (BR-03-AC1)', () => {
     // 2026-03-10 23:30 UTC = 2026-03-11 06:30 in Vietnam
     expect(startOfVnDay(new Date('2026-03-10T23:30:00Z')).toISOString()).toBe(
       '2026-03-10T17:00:00.000Z',

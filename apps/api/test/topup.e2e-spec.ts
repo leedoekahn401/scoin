@@ -1,4 +1,4 @@
-import { LedgerType, TopUpStatus } from '@prisma/client';
+import { LedgerType, TopUpStatus, type Prisma } from '@prisma/client';
 import type { Role } from '@schoolcoin/types';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
@@ -7,11 +7,14 @@ import { config } from '../src/config';
 import { mockPaymentProvider } from '../src/modules/payments/mock-payment.provider';
 import { paymentsService } from '../src/modules/payments/payments.service';
 import { ledgerService } from '../src/modules/wallet/ledger.service';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
 
 // UC-04, UC-23 with the mock payment provider (ADR 0007): the parent starts a top-up, a simulated
 // transfer pays it, and the credits arrive through the double-entry ledger (ADR 0006).
 describe('Top-up with the mock payment provider', () => {
+  // No real SMTP: its DNS lookup can outlast the test timeout.
+  beforeAll(() => jest.spyOn(mailService, 'send').mockResolvedValue(undefined));
   const app = createApp();
   let parentToken: string;
   let studentId: string;
@@ -56,7 +59,7 @@ describe('Top-up with the mock payment provider', () => {
     return wallet.balanceCredits;
   }
 
-  it('the parent starts a top-up, a simulated transfer pays it, the wallet is credited', async () => {
+  it('the parent starts a top-up, a simulated transfer pays it, the wallet is credited (US-SYS-01-AC2)', async () => {
     const before = await balance();
 
     const created = await request(app)
@@ -99,7 +102,7 @@ describe('Top-up with the mock payment provider', () => {
     ]);
   });
 
-  it('credits what actually arrived and flags a different amount for review (BR-06)', async () => {
+  it('credits what actually arrived and flags a different amount for review (BR-06) (US-ACC-03-AC1)', async () => {
     const before = await balance();
     const { id, paymentCode } = await startTopUp(30);
 
@@ -111,7 +114,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before + 25);
   });
 
-  it('still credits a late payment for an expired top-up (BR-08)', async () => {
+  it('still credits a late payment for an expired top-up (BR-08) (US-PAR-03-AC8)', async () => {
     const before = await balance();
     const { id, paymentCode } = await startTopUp(20);
     await prisma.topUp.update({ where: { id }, data: { status: TopUpStatus.EXPIRED } });
@@ -124,7 +127,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before + 20);
   });
 
-  it('records and credits the same transfer once (NFR-REL-03)', async () => {
+  it('records and credits the same transfer once (NFR-REL-03) (US-SYS-01-AC3)', async () => {
     const before = await balance();
     const { paymentCode } = await startTopUp(10);
     const transfer = mockPaymentProvider.transfer({ amountVnd: 10_000, content: paymentCode });
@@ -140,7 +143,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before + 10);
   });
 
-  it('pays a top-up once when two transfers carry its code at the same time', async () => {
+  it('pays a top-up once when two transfers carry its code at the same time (US-SYS-01-AC4)', async () => {
     const before = await balance();
     const { paymentCode } = await startTopUp(15);
 
@@ -150,7 +153,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before + 15);
   });
 
-  it('leaves transfers without a payable top-up unmatched (FR-TOP-06)', async () => {
+  it('leaves transfers without a payable top-up unmatched (FR-TOP-06) (US-SYS-01-AC5, US-PAR-03-AC9)', async () => {
     const before = await balance();
 
     const noCode = await pay(40_000, 'tien an trua');
@@ -169,7 +172,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before);
   });
 
-  it('rejects amounts out of range, other parents’ children and other roles', async () => {
+  it('rejects amounts out of range, other parents’ children and other roles (US-PAR-03-AC3)', async () => {
     const outOfRange = await request(app)
       .post('/api/v1/parent/topups')
       .set(asParent())
@@ -198,6 +201,45 @@ describe('Top-up with the mock payment provider', () => {
       .send({ amountVnd: 1_000, content: 'x' })
       .expect(401);
   });
+
+  it.each([
+    { label: 'the default', min: 10, max: 2000, minutes: 30 },
+    { label: 'changed', min: 20, max: 100, minutes: 5 },
+  ])(
+    'applies $label top-up limits and expiry from the settings (BR-07, BR-08, FR-ADM-05) (US-PAR-03-AC1, US-PAR-03-AC2, US-ADM-06-AC2)',
+    async ({ min, max, minutes }) => {
+      const wanted = { topupMinCredits: min, topupMaxCredits: max, topupExpiryMinutes: minutes };
+      const before = await prisma.setting.findMany({ where: { key: { in: Object.keys(wanted) } } });
+      const save = (key: string, value: Prisma.InputJsonValue) =>
+        prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+      const post = (amountCredits: number) =>
+        request(app)
+          .post('/api/v1/parent/topups')
+          .set(asParent())
+          .send({ studentId, amountCredits });
+
+      try {
+        for (const [key, value] of Object.entries(wanted)) await save(key, value);
+
+        for (const amount of [min - 1, max + 1]) {
+          const refused = await post(amount).expect(422);
+          expect(refused.body.error).toMatchObject({
+            code: 'TOPUP_AMOUNT_OUT_OF_RANGE',
+            details: { min, max },
+          });
+        }
+        for (const amount of [min, max]) {
+          const started = Date.now();
+          const res = await post(amount).expect(201);
+          const expiresAt = Date.parse(res.body.expiresAt);
+          expect(expiresAt).toBeGreaterThanOrEqual(started + minutes * 60_000);
+          expect(expiresAt).toBeLessThanOrEqual(Date.now() + minutes * 60_000);
+        }
+      } finally {
+        for (const row of before) await save(row.key, row.value as Prisma.InputJsonValue);
+      }
+    },
+  );
 
   it('keeps the books balanced after all of the above', async () => {
     await expect(ledgerService.checkConsistency()).resolves.toEqual({

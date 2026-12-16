@@ -24,7 +24,9 @@ test('admin signs in and opens a student record', async ({ page }) => {
   await expect(page.getByText('HS2026001 · Lớp 6A1')).toBeVisible();
 });
 
-test('accountant reviews the dashboard and exports a report as CSV', async ({ page }) => {
+test('accountant reviews the dashboard and exports a report as CSV (US-AUTH-01-AC5)', async ({
+  page,
+}) => {
   await signInAdmin(page, 'ketoan@schoolcoin.vn');
   await expect(page.getByText('Nạp tiền 7 ngày')).toBeVisible();
 
@@ -72,7 +74,9 @@ test('admin previews printable cards, updates settings and filters audit logs', 
   await expect(page.getByRole('cell', { name: 'Cập nhật cài đặt' }).first()).toBeVisible();
 });
 
-test('dashboard shows today at a glance and links to pending work', async ({ page }) => {
+test('dashboard shows today at a glance and links to pending work (US-ACC-06-AC4)', async ({
+  page,
+}) => {
   await signInAdmin(page);
 
   // FR-RPT-05: revenue, top-ups, pending work and total balance for today.
@@ -98,14 +102,16 @@ test('dashboard shows today at a glance and links to pending work', async ({ pag
   await expect(page.getByRole('heading', { name: 'Báo cáo', exact: true })).toBeVisible();
 });
 
-test('accountant assigns an unmatched transfer to a student', async ({ page }) => {
+test('accountant assigns an unmatched transfer to a student (US-ACC-02-AC1, US-ACC-02-AC2)', async ({
+  page,
+}) => {
   await signInAdmin(page, 'ketoan@schoolcoin.vn');
   await page.getByRole('link', { name: /Giao dịch chưa khớp/ }).click();
   await expect(page.getByRole('heading', { name: 'Giao dịch chuyển khoản' })).toBeVisible();
   await expect(page.getByRole('radio', { name: /Chưa khớp/ })).toContainText('2');
 
   // FR-TOP-07: assign the 150.000 ₫ transfer, which becomes 150 xu.
-  const row = page.getByRole('row', { name: /MBBank 150\.000/ });
+  const row = page.getByRole('row', { name: /150\.000/ });
   await row.getByRole('button', { name: 'Gán cho học sinh' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Gán cho học sinh' });
@@ -117,11 +123,11 @@ test('accountant assigns an unmatched transfer to a student', async ({ page }) =
   await dialog.getByRole('button', { name: 'Xác nhận gán' }).click();
 
   await expect(page.getByText('Đã gán khoản chuyển khoản cho học sinh')).toBeVisible();
-  await expect(page.getByRole('row', { name: /MBBank 150\.000/ })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /150\.000/ })).toHaveCount(0);
   await expect(page.getByRole('radio', { name: /Chưa khớp/ })).toContainText('1');
 
   await page.getByRole('radio', { name: 'Đã gán' }).click();
-  await expect(page.getByRole('row', { name: /MBBank 150\.000/ })).toContainText(
+  await expect(page.getByRole('row', { name: /150\.000/ })).toContainText(
     '→ Nguyễn Minh Anh · Trần Thị Hồng',
   );
 
@@ -131,11 +137,13 @@ test('accountant assigns an unmatched transfer to a student', async ({ page }) =
   await expect(page.getByText('Số dư hiện tại: 176 xu')).toBeVisible();
 });
 
-test('accountant ignores an unmatched transfer with a reason', async ({ page }) => {
+test('accountant ignores an unmatched transfer with a reason (US-ACC-02-AC3, US-ACC-06-AC3)', async ({
+  page,
+}) => {
   await signInAdmin(page, 'ketoan@schoolcoin.vn');
   await page.goto('/money/unmatched');
 
-  const row = page.getByRole('row', { name: /Techcombank 200\.000/ });
+  const row = page.getByRole('row', { name: /200\.000/ });
   await row.getByRole('button', { name: 'Bỏ qua' }).click();
 
   // FR-TOP-07: ignoring requires a reason.
@@ -145,10 +153,10 @@ test('accountant ignores an unmatched transfer with a reason', async ({ page }) 
   await dialog.getByRole('button', { name: 'Bỏ qua' }).click();
 
   await expect(page.getByText('Đã bỏ qua giao dịch')).toBeVisible();
-  await expect(page.getByRole('row', { name: /Techcombank 200\.000/ })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /200\.000/ })).toHaveCount(0);
 
   await page.getByRole('radio', { name: 'Bỏ qua' }).click();
-  await expect(page.getByRole('row', { name: /Techcombank 200\.000/ })).toContainText(
+  await expect(page.getByRole('row', { name: /200\.000/ })).toContainText(
     'Lý do: Học phí, không phải SchoolCoin',
   );
 
@@ -159,7 +167,9 @@ test('accountant ignores an unmatched transfer with a reason', async ({ page }) 
   await expect(page.getByRole('cell', { name: 'Học phí, không phải SchoolCoin' })).toBeVisible();
 });
 
-test('accountant simulates a transfer and closes a top-up review', async ({ page }) => {
+test('accountant simulates a transfer and closes a top-up review (US-ACC-03-AC3)', async ({
+  page,
+}) => {
   await signInAdmin(page, 'ketoan@schoolcoin.vn');
   await page.goto('/money/unmatched');
 
@@ -189,7 +199,9 @@ test('accountant simulates a transfer and closes a top-up review', async ({ page
   await expect(page.getByText('Không có giao dịch cần kiểm tra')).toBeVisible();
 });
 
-test('admin records a refund and sees it in the history and audit log', async ({ page }) => {
+test('admin records a refund and sees it in the history and audit log (US-ACC-04-AC1, US-ACC-04-AC2, US-ADM-08-AC3)', async ({
+  page,
+}) => {
   await signInAdmin(page);
   await page.getByRole('link', { name: /Hoàn tiền & điều chỉnh/ }).click();
   await expect(page.getByRole('heading', { name: 'Hoàn tiền & điều chỉnh' })).toBeVisible();
@@ -237,7 +249,9 @@ test('admin records a refund and sees it in the history and audit log', async ({
   );
 });
 
-test('admin adjusts a balance up and down with a reason', async ({ page }) => {
+test('admin adjusts a balance up and down with a reason (US-ACC-05-AC1, US-ACC-05-AC2, US-ACC-05-AC3)', async ({
+  page,
+}) => {
   await signInAdmin(page);
   await page.goto('/money/refunds?studentId=stu_01&tab=adjust');
 
@@ -329,7 +343,7 @@ test('every report tab renders for any range and exports CSV', async ({ page }) 
   await exportCsv(/^schoolcoin-reconciliation-.+\.csv$/);
 });
 
-test('admin records a cash top-up and gets a receipt', async ({ page }) => {
+test('admin records a cash top-up and gets a receipt (US-ACC-01-AC1)', async ({ page }) => {
   await signInAdmin(page);
   await page.getByRole('link', { name: 'Nạp tiền mặt' }).click();
   await expect(page.getByRole('heading', { name: 'Nạp tiền mặt', exact: true })).toBeVisible();
@@ -355,7 +369,9 @@ test('admin records a cash top-up and gets a receipt', async ({ page }) => {
   await expect(page.getByText('126xu')).toBeVisible();
 });
 
-test('admin adds, edits and deactivates a student', async ({ page }) => {
+test('admin adds, edits and deactivates a student (US-ADM-01-AC2, US-ADM-01-AC4, US-ADM-01-AC5)', async ({
+  page,
+}) => {
   await signInAdmin(page);
   await page.getByRole('link', { name: 'Học sinh & ví' }).click();
 
@@ -416,7 +432,7 @@ test('admin imports students from CSV', async ({ page }) => {
   await expect(page.getByRole('row', { name: /Lý Văn Hai/ })).toBeVisible();
 });
 
-test('admin resets a PIN, locks a card and issues a new one', async ({ page }) => {
+test('admin resets a PIN, locks a card and issues a new one (US-ADM-02-AC2)', async ({ page }) => {
   await signInAdmin(page);
   await page.goto('/students/stu_01');
   await expect(page.getByRole('heading', { name: 'Nguyễn Minh Anh' })).toBeVisible();
@@ -445,10 +461,12 @@ test('admin resets a PIN, locks a card and issues a new one', async ({ page }) =
     .getByRole('button', { name: 'Cấp thẻ' })
     .click();
   await expect(page.getByText('Đã cấp thẻ mới')).toBeVisible();
-  await expect(page.getByText('Đang dùng')).toBeVisible();
+  await expect(page.getByText('Đang dùng', { exact: true })).toBeVisible();
 });
 
-test('admin creates a parent account for a student and unlinks it', async ({ page }) => {
+test('admin creates a parent account for a student and unlinks it (US-ADM-04-AC4, US-ADM-04-AC5)', async ({
+  page,
+}) => {
   await signInAdmin(page);
   await page.goto('/students/stu_01');
   await expect(page.getByText('1/2 phụ huynh đã liên kết')).toBeVisible();
@@ -486,7 +504,7 @@ test('admin creates a parent account for a student and unlinks it', async ({ pag
   await expect(page.getByText('2/2 phụ huynh đã liên kết')).toBeVisible();
 });
 
-test('manager maintains the menu', async ({ page }) => {
+test('manager maintains the menu (US-MGR-01-AC1, US-AUTH-01-AC5)', async ({ page }) => {
   await signInAdmin(page, 'quanly@schoolcoin.vn');
   await page.getByRole('link', { name: 'Thực đơn & giá' }).click();
   await expect(page.getByRole('heading', { name: 'Thực đơn & giá' })).toBeVisible();
@@ -530,7 +548,9 @@ test('manager maintains the menu', async ({ page }) => {
   await expect(page.getByPlaceholder('Tìm học sinh theo tên hoặc mã…')).toHaveCount(0);
 });
 
-test('manager filters today orders and voids one with a reason', async ({ page }) => {
+test('manager filters today orders and voids one with a reason (US-MGR-03-AC1, US-MGR-03-AC3)', async ({
+  page,
+}) => {
   await pinClockAfterLunch(page);
   await signInAdmin(page, 'quanly@schoolcoin.vn');
   await page.getByRole('link', { name: 'Đơn hàng hôm nay' }).click();
@@ -582,7 +602,7 @@ test('admin adds a cashier, then deactivates the account', async ({ page }) => {
   await expect(page.getByText('Đã ngừng hoạt động')).toBeVisible();
 });
 
-test('admin registers a kiosk device and revokes it', async ({ page }) => {
+test('admin registers a kiosk device and revokes it (US-ADM-07-AC1)', async ({ page }) => {
   await signInAdmin(page);
   await page.getByRole('link', { name: 'Thiết bị kiosk' }).click();
   await expect(page.getByRole('heading', { name: 'Thiết bị kiosk' })).toBeVisible();
@@ -610,7 +630,7 @@ test('admin registers a kiosk device and revokes it', async ({ page }) => {
   await expect(row).toContainText('Đã thu hồi');
 });
 
-test('staff recover a forgotten password; parents and cashiers cannot sign in here', async ({
+test('staff recover a forgotten password; parents and cashiers cannot sign in here (US-AUTH-03-AC3, US-AUTH-01-AC6)', async ({
   page,
 }) => {
   await page.goto('/login');

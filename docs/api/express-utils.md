@@ -30,6 +30,8 @@ lives in [`apps/api/src/modules/examples`](../../apps/api/src/modules/examples) 
 5. **MUST NOT** call `res.json()` / `res.status()` in a handler. Return the value; set `status` in the
    spec (`201` is the POST default, use `status: 200` for actions, `204` for deletes). The one
    exception is a streaming handler that uses `openSse`.
+   When an audited route changes something that already exists, the service returns
+   `new Audited(after, before)`: the caller gets `after`, the audit log gets both (FR-AUD-01).
 6. **MUST** set `hidden: true` on anything that is not part of the public contract (dev and example
    routes), so `pnpm api:generate` does not put it in `packages/api-client`.
 

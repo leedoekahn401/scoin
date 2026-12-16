@@ -7,7 +7,7 @@ describe('rateLimit', () => {
   const res = {} as Response;
   const next: NextFunction = () => {};
 
-  it('allows `limit` calls per IP per minute, then 429, then resets', () => {
+  it('allows `limit` calls per IP per minute, then 429, then resets (NFR-SEC-07-AC1)', () => {
     let t = 0;
     const limiter = rateLimit(2, () => t);
     limiter(req('a'), res, next);

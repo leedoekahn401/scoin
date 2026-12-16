@@ -41,7 +41,7 @@ describe('route()', () => {
     await request(server).post('/open').expect(204, '');
   });
 
-  it('enforces roles, then validates and strips unknown keys', async () => {
+  it('enforces roles, then validates and strips unknown keys (NFR-SEC-06-AC1)', async () => {
     await request(server)
       .post('/things/1')
       .set('Authorization', `Bearer ${token('PARENT')}`)

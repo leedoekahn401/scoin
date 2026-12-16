@@ -1204,7 +1204,8 @@ export interface components {
       reason: string;
     };
     KioskCreateRequestDto: {
-      amountCredits: number;
+      /** @enum {integer} */
+      amountCredits: 20 | 50 | 100 | 200;
       note?: string;
     };
     ApproveRequestDto: {

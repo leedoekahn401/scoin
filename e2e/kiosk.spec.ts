@@ -10,7 +10,9 @@ async function scanAndUnlock(page: Page, student: string, pin = '1234') {
   }
 }
 
-test('student scans a card and sends a top-up request from the kiosk', async ({ page }) => {
+test('student scans a card and sends a top-up request from the kiosk (US-KIO-03-AC1)', async ({
+  page,
+}) => {
   await scanAndUnlock(page, 'Nguyễn Minh Anh');
 
   await expect(page.getByText('Số dư của bạn')).toBeVisible();
@@ -22,7 +24,9 @@ test('student scans a card and sends a top-up request from the kiosk', async ({ 
   await expect(page.getByText('Phụ huynh sẽ nhận thông báo ngay')).toBeVisible();
 });
 
-test('kiosk shows the balance and recent transactions, then signs out', async ({ page }) => {
+test('kiosk shows the balance and recent transactions, then signs out (US-KIO-01-AC1, US-KIO-02-AC1, US-KIO-05-AC2)', async ({
+  page,
+}) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Quét thẻ học sinh để bắt đầu' })).toBeVisible();
 
@@ -41,7 +45,23 @@ test('kiosk shows the balance and recent transactions, then signs out', async ({
   await expect(page.getByRole('heading', { name: 'Quét thẻ học sinh để bắt đầu' })).toBeVisible();
 });
 
-test('kiosk rejects a wrong PIN and lets the student back out', async ({ page }) => {
+test('kiosk signs the student out after 30 seconds without input (US-KIO-05-AC1)', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await scanAndUnlock(page, 'Nguyễn Minh Anh');
+  await expect(page.getByText('Số dư của bạn')).toBeVisible();
+
+  await page.clock.runFor(25_000);
+  await expect(page.getByText(/Tự động đăng xuất sau/)).toBeVisible();
+  await page.clock.runFor(6_000);
+  await expect(page.getByRole('heading', { name: 'Quét thẻ học sinh để bắt đầu' })).toBeVisible();
+  await expect(page.getByText('Số dư của bạn')).toHaveCount(0);
+});
+
+test('kiosk rejects a wrong PIN and lets the student back out (US-KIO-01-AC3)', async ({
+  page,
+}) => {
   await scanAndUnlock(page, 'Nguyễn Gia Bảo', '0000');
   // One wrong entry costs exactly one attempt.
   await expect(page.getByText(/Mã PIN không đúng\. Còn 4 lần thử/)).toBeVisible();
@@ -51,7 +71,9 @@ test('kiosk rejects a wrong PIN and lets the student back out', async ({ page })
   await expect(page.getByRole('heading', { name: 'Quét thẻ học sinh để bắt đầu' })).toBeVisible();
 });
 
-test('student adds a note to a request and sees it listed afterwards', async ({ page }) => {
+test('student adds a note to a request and sees it listed afterwards (US-KIO-03-AC1)', async ({
+  page,
+}) => {
   await scanAndUnlock(page, 'Nguyễn Minh Anh');
   await page.getByRole('button', { name: 'Xin phụ huynh thêm xu' }).click();
 
@@ -70,6 +92,24 @@ test('student adds a note to a request and sees it listed afterwards', async ({ 
   await page.getByRole('button', { name: 'Xin phụ huynh thêm xu' }).click();
   await page.getByRole('button', { name: 'Quay lại' }).click();
   await expect(page.getByText('Số dư của bạn')).toBeVisible();
+});
+
+test('kiosk blocks a fourth request on the same day and says why (US-KIO-03-AC5)', async ({
+  page,
+}) => {
+  await scanAndUnlock(page, 'Nguyễn Minh Anh');
+  for (let sent = 0; sent < 3; sent++) {
+    await page.getByRole('button', { name: 'Xin phụ huynh thêm xu' }).click();
+    await page.getByRole('button', { name: /20xu/ }).click();
+    await page.getByRole('button', { name: 'Gửi yêu cầu 20 xu' }).click();
+    await expect(page.getByText('Đã gửi yêu cầu 20 xu')).toBeVisible();
+    await page.getByRole('button', { name: 'Về trang chính' }).click();
+  }
+
+  await page.getByRole('button', { name: 'Xin phụ huynh thêm xu' }).click();
+  await expect(page.getByText(/tối đa 3 yêu cầu mỗi ngày/)).toBeVisible();
+  await page.getByRole('button', { name: /20xu/ }).click();
+  await expect(page.getByRole('button', { name: 'Gửi yêu cầu 20 xu' })).toBeDisabled();
 });
 
 test('kiosk offers the webcam scanner as a fallback', async ({ page }) => {

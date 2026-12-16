@@ -5,6 +5,7 @@ import type { ZodType } from 'zod';
 import { z } from '../zod';
 import { registry, type SecurityScheme } from '../../openapi';
 import { prisma } from '../../prisma';
+import { Audited } from './audited';
 import { authenticate, requireRoles } from './auth';
 import { rateLimit } from './rate-limit';
 
@@ -43,7 +44,10 @@ export interface RouteSpec {
   hidden?: boolean;
   /** The endpoint can return CSV as well as JSON. */
   csv?: true;
-  /** Return values are sent as JSON unless wrapped in CsvResponse; SSE writes `res` itself. */
+  /**
+   * Return values are sent as JSON unless wrapped in CsvResponse; SSE writes `res` itself.
+   * An Audited result sends only its `after`.
+   */
   handler: (req: Request, res: Response) => unknown;
 }
 
@@ -67,9 +71,11 @@ export function route(router: Router, spec: RouteSpec, mount = `/${API_PREFIX}`)
   }
 
   router[spec.method](spec.path, ...chain, async (req: Request, res: Response) => {
-    const result = await spec.handler(req, res);
+    const returned = await spec.handler(req, res);
     if (res.headersSent) return;
-    if (spec.audit) await writeAudit(req, spec.audit, result);
+    const { after: result, before } =
+      returned instanceof Audited ? returned : new Audited(returned, undefined);
+    if (spec.audit) await writeAudit(req, spec.audit, result, before);
     if (status === 204) res.status(204).end();
     else if (result instanceof CsvResponse) res.status(status).type('text/csv').send(result.body);
     else res.status(status).json(result ?? null);
@@ -78,7 +84,12 @@ export function route(router: Router, spec: RouteSpec, mount = `/${API_PREFIX}`)
   if (!spec.hidden) register(spec, status, mount);
 }
 
-async function writeAudit(req: Request, meta: NonNullable<RouteSpec['audit']>, result: unknown) {
+async function writeAudit(
+  req: Request,
+  meta: NonNullable<RouteSpec['audit']>,
+  result: unknown,
+  before: unknown,
+) {
   const entityId =
     typeof result === 'object' && result !== null && 'id' in result
       ? String(result.id)
@@ -89,6 +100,7 @@ async function writeAudit(req: Request, meta: NonNullable<RouteSpec['audit']>, r
       entity: meta.entity,
       entityId,
       actorId: req.user?.id,
+      before: (before ?? undefined) as Prisma.InputJsonValue | undefined,
       after: (meta.omit && typeof result === 'object' && result !== null
         ? Object.fromEntries(Object.entries(result).filter(([k]) => !meta.omit!.includes(k)))
         : (result ?? undefined)) as Prisma.InputJsonValue | undefined,

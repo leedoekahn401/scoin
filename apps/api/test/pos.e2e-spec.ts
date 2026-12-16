@@ -8,10 +8,15 @@ import { vnToday } from '../src/common/utils/vn-day';
 import { kioskService as kiosk } from '../src/modules/kiosk/kiosk.service';
 import { posService as pos } from '../src/modules/pos/pos.service';
 import { walletService as wallets } from '../src/modules/wallet/wallet.service';
+import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // UC-08 / UC-09 and B5 against the e2e database. The PIN threshold is the seeded 50 credits.
 describe('POS (UC-08, UC-09)', () => {
+  // No real SMTP: its DNS lookup can outlast the test timeout.
+  beforeAll(() => jest.spyOn(mailService, 'send').mockResolvedValue(undefined));
   let cashier: AuthUser;
   let otherCashier: AuthUser;
   let manager: AuthUser;
@@ -50,6 +55,7 @@ describe('POS (UC-08, UC-09)', () => {
         studentCode: `T${randomUUID().slice(0, 8)}`,
         fullName: 'Học sinh thử',
         className: '6A',
+        photoUrl: '/uploads/thu.jpg',
         pinHash,
         dailyLimitCredits: opts.dailyLimit ?? null,
         lowBalanceThreshold: opts.lowBalance ?? null,
@@ -95,32 +101,43 @@ describe('POS (UC-08, UC-09)', () => {
   }
 
   describe('menu and lookup', () => {
-    it('hides items sold out today', async () => {
-      const soldOut = await prisma.menuItem.create({
-        data: {
-          categoryId: (await prisma.menuItem.findUniqueOrThrow({ where: { id: rice } })).categoryId,
-          name: 'Hết hàng',
-          priceCredits: 10,
-          soldOutDate: vnToday(),
-        },
+    it('hides items that are sold out today, unavailable or archived, and refuses to charge them (US-POS-01-AC2, US-MGR-01-AC3, US-MGR-02-AC1, US-MGR-02-AC2)', async () => {
+      const { categoryId } = await prisma.menuItem.findUniqueOrThrow({ where: { id: rice } });
+      const archivedCategory = await prisma.menuCategory.create({
+        data: { name: `Archived ${randomUUID()}`, archived: true },
       });
-      const ids = (await pos.menu()).flatMap((c) => c.items.map((i) => i.id));
-      expect(ids).toEqual(expect.arrayContaining([rice, water]));
-      expect(ids).not.toContain(soldOut.id);
-      await rejects(
-        pos.charge(
-          cashier.id,
-          cart((await newStudent({ balance: 50 })).cardCode, [[soldOut.id, 1]]),
-        ),
-        'ITEM_UNAVAILABLE',
-      );
+      const hidden = (data: object) =>
+        prisma.menuItem.create({
+          data: { categoryId, name: 'Không bán', priceCredits: 10, ...data },
+        });
+      const soldOut = await hidden({ soldOutDate: vnToday() });
+      const items = [
+        soldOut,
+        await hidden({ available: false }),
+        await hidden({ archived: true }),
+        await hidden({ categoryId: archivedCategory.id }),
+      ];
+      const menuIds = async (now?: Date) =>
+        (await pos.menu(now)).flatMap((c) => c.items.map((i) => i.id));
+
+      const today = await menuIds();
+      expect(today).toEqual(expect.arrayContaining([rice, water]));
+      const { cardCode } = await newStudent({ balance: 50 });
+      for (const item of items) {
+        expect(today).not.toContain(item.id);
+        await rejects(pos.charge(cashier.id, cart(cardCode, [[item.id, 1]])), 'ITEM_UNAVAILABLE');
+      }
+      expect(await menuIds(new Date(Date.now() + DAY_MS))).toContain(soldOut.id);
     });
 
-    it('shows balance and what is left of the daily limit', async () => {
+    it('shows balance and what is left of the daily limit (US-POS-02-AC3)', async () => {
       const s = await newStudent({ balance: 100, dailyLimit: 40 });
       await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]]));
       expect(await pos.lookup(s.cardCode)).toMatchObject({
         studentId: s.studentId,
+        fullName: 'Học sinh thử',
+        className: '6A',
+        photoUrl: '/uploads/thu.jpg',
         balance: 70,
         remainingToday: 10,
         pinThreshold: 50,
@@ -128,16 +145,34 @@ describe('POS (UC-08, UC-09)', () => {
       });
     });
 
-    it('refuses a locked card', async () => {
+    it('refuses a locked or replaced card (US-POS-02-AC4, US-ADM-02-AC3)', async () => {
       const s = await newStudent({ balance: 100 });
-      await prisma.card.update({ where: { id: s.cardId }, data: { status: CardStatus.LOCKED } });
+      for (const status of [CardStatus.LOCKED, CardStatus.REPLACED]) {
+        await prisma.card.update({ where: { id: s.cardId }, data: { status } });
+        await rejects(pos.lookup(s.cardCode), 'CARD_INACTIVE');
+        await rejects(pos.charge(cashier.id, cart(s.cardCode, [[water, 1]])), 'CARD_INACTIVE');
+      }
+      expect(await balance(s.studentId)).toBe(100);
+    });
+
+    it('refuses the active card of a deactivated student (US-POS-02-AC4)', async () => {
+      const s = await newStudent();
+      await prisma.student.update({ where: { id: s.studentId }, data: { active: false } });
       await rejects(pos.lookup(s.cardCode), 'CARD_INACTIVE');
-      await rejects(pos.charge(cashier.id, cart(s.cardCode, [[water, 1]])), 'CARD_INACTIVE');
+      await rejects(kiosk.identify(s.cardCode), 'CARD_INACTIVE');
+    });
+
+    it('refuses an unknown card at the POS and the kiosk (US-POS-02-AC4, US-KIO-01-AC2)', async () => {
+      const unknown = `C${randomUUID()}`;
+      const err = await rejects(pos.lookup(unknown), 'CARD_NOT_FOUND');
+      expect(err.status).toBe(404);
+      await rejects(pos.charge(cashier.id, cart(unknown, [[water, 1]])), 'CARD_NOT_FOUND');
+      await rejects(kiosk.identify(unknown), 'CARD_NOT_FOUND');
     });
   });
 
   describe('charge', () => {
-    it('debits the wallet, snapshots prices and posts one PURCHASE', async () => {
+    it('debits the wallet, snapshots prices and posts one PURCHASE (US-POS-04-AC1)', async () => {
       const s = await newStudent({ balance: 100 });
       const res = await pos.charge(
         cashier.id,
@@ -163,7 +198,31 @@ describe('POS (UC-08, UC-09)', () => {
       ).toBe(1);
     });
 
-    it('declines a low balance and writes nothing', async () => {
+    it('keeps a past order unchanged when its item is renamed and repriced (US-POS-04-AC5, US-MGR-01-AC4)', async () => {
+      const s = await newStudent({ balance: 100 });
+      const { categoryId } = await prisma.menuItem.findUniqueOrThrow({ where: { id: rice } });
+      const item = await prisma.menuItem.create({
+        data: { categoryId, name: 'Bún chả', priceCredits: 20 },
+      });
+      const buy = async () =>
+        (await pos.charge(cashier.id, cart(s.cardCode, [[item.id, 1]]))).order;
+      const old = await buy();
+      await prisma.menuItem.update({
+        where: { id: item.id },
+        data: { name: 'Bún chả đặc biệt', priceCredits: 25 },
+      });
+
+      const orders = [await buy(), (await pos.today(cashier)).find((o) => o.id === old.id)!];
+      expect(
+        orders.map((o) => [o.totalCredits, o.items[0].nameSnapshot, o.items[0].unitPriceCredits]),
+      ).toEqual([
+        [25, 'Bún chả đặc biệt', 25],
+        [20, 'Bún chả', 20],
+      ]);
+      expect(await balance(s.studentId)).toBe(55);
+    });
+
+    it('declines a low balance and writes nothing (US-POS-04-AC2)', async () => {
       const s = await newStudent({ balance: 20 });
       const err = await rejects(
         pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]])),
@@ -173,7 +232,7 @@ describe('POS (UC-08, UC-09)', () => {
       expect(await prisma.order.count({ where: { studentId: s.studentId } })).toBe(0);
     });
 
-    it('enforces the daily limit, counting voids back in (BR-04)', async () => {
+    it('enforces the daily limit, counting voids back in (BR-04) (US-POS-04-AC4)', async () => {
       const s = await newStudent({ balance: 200, dailyLimit: 40 });
       const first = await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]]));
       const err = await rejects(
@@ -187,7 +246,7 @@ describe('POS (UC-08, UC-09)', () => {
       expect(again.remainingToday).toBe(10);
     });
 
-    it('charges once per idempotency key, also when retries race', async () => {
+    it('charges once per idempotency key, also when retries race (US-POS-04-AC6)', async () => {
       const s = await newStudent({ balance: 100 });
       const dto = cart(s.cardCode, [[rice, 1]]);
       const [a, b] = await Promise.all([pos.charge(cashier.id, dto), pos.charge(cashier.id, dto)]);
@@ -203,7 +262,7 @@ describe('POS (UC-08, UC-09)', () => {
     // A function: `rice` is only set once beforeAll has run.
     const big = (): [string, number][] => [[rice, 2]]; // 60 > 50
 
-    it('accepts an order at the PIN threshold without a PIN', async () => {
+    it('accepts an order at the PIN threshold without a PIN (US-POS-03-AC1)', async () => {
       const s = await newStudent({ balance: 100 });
       const res = await pos.charge(
         cashier.id,
@@ -217,14 +276,29 @@ describe('POS (UC-08, UC-09)', () => {
       expect(res.balanceAfter).toBe(50);
     });
 
-    it('needs the PIN above the threshold', async () => {
+    it('needs the PIN above the threshold (US-POS-03-AC2, US-POS-03-AC3)', async () => {
       const s = await newStudent({ balance: 100 });
       await rejects(pos.charge(cashier.id, cart(s.cardCode, big())), 'PIN_REQUIRED');
       const res = await pos.charge(cashier.id, cart(s.cardCode, big(), '1234'));
       expect(res.order.pinVerified).toBe(true);
     });
 
-    it('counts wrong PINs across failed requests and locks on the 5th', async () => {
+    it('uses a changed PIN threshold from the next order on (US-ADM-06-AC1)', async () => {
+      const key = 'pinThresholdCredits';
+      const before = await prisma.setting.findUniqueOrThrow({ where: { key } });
+      const s = await newStudent({ balance: 100 });
+      try {
+        await prisma.setting.update({ where: { key }, data: { value: 29 } });
+        await rejects(pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]])), 'PIN_REQUIRED');
+        await prisma.setting.update({ where: { key }, data: { value: 30 } });
+        const res = await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]]));
+        expect(res.order.pinVerified).toBe(false);
+      } finally {
+        await prisma.setting.update({ where: { key }, data: { value: before.value as number } });
+      }
+    });
+
+    it('counts wrong PINs across failed requests and locks on the 5th (US-POS-03-AC4, US-POS-03-AC5)', async () => {
       const s = await newStudent({ balance: 100 });
       for (let left = PIN_MAX_ATTEMPTS - 1; left > 0; left--) {
         const err = await rejects(
@@ -240,7 +314,7 @@ describe('POS (UC-08, UC-09)', () => {
       expect(await balance(s.studentId)).toBe(100);
     });
 
-    it('shares the failure counter and 15-minute lockout between POS and kiosk', async () => {
+    it('shares the failure counter and 15-minute lockout between POS and kiosk (US-POS-03-AC5, US-KIO-01-AC4)', async () => {
       const s = await newStudent({ balance: 100 });
       const device = await kiosk.register('Shared PIN lockout test');
       const wrongPosPin = () => pos.charge(cashier.id, cart(s.cardCode, big(), '0000'));
@@ -275,7 +349,7 @@ describe('POS (UC-08, UC-09)', () => {
   });
 
   describe('void and today (FR-POS-07, FR-POS-08)', () => {
-    it('returns the credits once; only the own cashier or a manager may void', async () => {
+    it('returns the credits once; only the own cashier or a manager may void (US-POS-05-AC2, US-POS-05-AC3, US-POS-05-AC4, US-MGR-03-AC1)', async () => {
       const s = await newStudent({ balance: 100 });
       const { order } = await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]]));
 
@@ -294,14 +368,17 @@ describe('POS (UC-08, UC-09)', () => {
       expect(await balance(s.studentId)).toBe(100);
     });
 
-    it('refuses a void after midnight (BR-10)', async () => {
+    it('refuses a void after midnight (BR-10) (US-POS-05-AC5, US-MGR-03-AC2)', async () => {
       const s = await newStudent({ balance: 100 });
       const { order } = await pos.charge(cashier.id, cart(s.cardCode, [[water, 1]]));
-      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      await rejects(pos.void(cashier, order.id, 'late', tomorrow), 'VOID_NOT_ALLOWED');
+      const tomorrow = new Date(Date.now() + DAY_MS);
+      for (const user of [cashier, manager]) {
+        await rejects(pos.void(user, order.id, 'late', tomorrow), 'VOID_NOT_ALLOWED');
+      }
+      expect(await balance(s.studentId)).toBe(95);
     });
 
-    it("lists a cashier's own orders, and everyone's for a manager", async () => {
+    it("lists a cashier's own orders, and everyone's for a manager (US-POS-05-AC1, US-MGR-03-AC4)", async () => {
       const s = await newStudent({ balance: 100 });
       const mine = await pos.charge(cashier.id, cart(s.cardCode, [[water, 1]]));
       const theirs = await pos.charge(otherCashier.id, cart(s.cardCode, [[water, 1]]));
@@ -315,8 +392,8 @@ describe('POS (UC-08, UC-09)', () => {
     });
   });
 
-  it('alerts the parents once when the balance drops below the threshold, re-arms after', async () => {
-    const s = await newStudent({ balance: 50, lowBalance: 30 });
+  it('alerts the parents once when the balance drops below the threshold, re-arms after (US-PAR-07-AC2, US-PAR-07-AC3, US-PAR-07-AC4)', async () => {
+    const s = await newStudent({ balance: 60, lowBalance: 30 });
     const parent = await prisma.user.create({
       data: {
         role: Role.PARENT,
@@ -329,12 +406,14 @@ describe('POS (UC-08, UC-09)', () => {
     const alerts = () =>
       prisma.notification.count({ where: { userId: parent.id, type: 'LOW_BALANCE' } });
 
-    const first = await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]])); // 20
-    await pos.charge(cashier.id, cart(s.cardCode, [[water, 1]])); // 15
+    const first = await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]])); // 30, not below
+    expect(await alerts()).toBe(0);
+    await pos.charge(cashier.id, cart(s.cardCode, [[water, 1]])); // 25
+    await pos.charge(cashier.id, cart(s.cardCode, [[water, 1]])); // 20
     expect(await alerts()).toBe(1);
 
-    await pos.void(cashier, first.order.id, 'x'); // 45, re-armed
-    await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]])); // 15
+    await pos.void(cashier, first.order.id, 'x'); // 50, re-armed
+    await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]])); // 20
     expect(await alerts()).toBe(2);
   });
 
@@ -349,7 +428,7 @@ describe('POS (UC-08, UC-09)', () => {
         left: 150,
       },
     ])(
-      'stop exactly at the $limit and keep balance == ledger sum',
+      'stop exactly at the $limit and keep balance == ledger sum (US-POS-04-AC3, US-POS-04-AC8)',
       async ({ opts, code, left }) => {
         const s = await newStudent(opts);
         // 10 credits each: 10 fit in a balance of 100, 5 fit in a daily limit of 50.
