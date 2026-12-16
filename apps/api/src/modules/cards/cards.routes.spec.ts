@@ -32,7 +32,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('Admin cards routes (FR-ADM-02)', () => {
   describe('authorization', () => {
-    it('rejects unauthenticated callers with 401 and non-ADMIN roles with 403', async () => {
+    it('rejects unauthenticated callers with 401 and non-ADMIN roles with 403 (US-PAR-08-AC3)', async () => {
       await request(app).post(`/api/v1/admin/students/${studentId1}/cards`).expect(401);
       await request(app)
         .post(`/api/v1/admin/students/${studentId1}/cards`)
@@ -46,7 +46,7 @@ describe('Admin cards routes (FR-ADM-02)', () => {
   });
 
   describe('POST /api/v1/admin/students/:id/cards', () => {
-    it('replaces existing non-REPLACED cards and issues a new ACTIVE card (BR-12)', async () => {
+    it('replaces existing non-REPLACED cards and issues a new ACTIVE card (BR-12) (US-ADM-02-AC1, US-ADM-02-AC2)', async () => {
       await request(app).post('/api/v1/admin/students/bad-id/cards').set(adminAuth).expect(400);
 
       jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce(null);
@@ -104,7 +104,7 @@ describe('Admin cards routes (FR-ADM-02)', () => {
   });
 
   describe('POST /api/v1/admin/cards/:id/lock', () => {
-    it('locks an ACTIVE card and notifies linked parents in-app and by email, but is idempotent if already LOCKED', async () => {
+    it('locks an ACTIVE card and notifies linked parents in-app and by email, but is idempotent if already LOCKED (US-ADM-02-AC4)', async () => {
       jest.spyOn(prisma.card, 'findUnique').mockResolvedValueOnce(null);
       await request(app).post(`/api/v1/admin/cards/${cardId}/lock`).set(adminAuth).expect(404);
 

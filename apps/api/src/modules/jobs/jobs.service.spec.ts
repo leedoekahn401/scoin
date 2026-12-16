@@ -7,7 +7,7 @@ import { JobsService } from './jobs.service';
 afterEach(() => jest.restoreAllMocks());
 
 describe('JobsService (B9, FR-REQ-04, FR-WAL-05)', () => {
-  it('expireRequests expires stale PENDING and APPROVED credit requests', async () => {
+  it('expireRequests expires stale PENDING and APPROVED credit requests (US-SYS-02-AC2)', async () => {
     const updateMany = jest
       .spyOn(prisma.creditRequest, 'updateMany')
       .mockResolvedValue({ count: 2 });
@@ -22,7 +22,7 @@ describe('JobsService (B9, FR-REQ-04, FR-WAL-05)', () => {
     });
   });
 
-  it('consistencyCheck stays quiet when all wallets and transactions balance', async () => {
+  it('consistencyCheck stays quiet when all wallets and transactions balance (US-SYS-03-AC6)', async () => {
     const cleanReport: ConsistencyReport = {
       walletMismatches: [],
       unbalancedTransactionIds: [],
@@ -41,7 +41,7 @@ describe('JobsService (B9, FR-REQ-04, FR-WAL-05)', () => {
     expect(mail.send).not.toHaveBeenCalled();
   });
 
-  it('consistencyCheck logs and emails active council admins when mismatches exist', async () => {
+  it('consistencyCheck logs and emails active council admins when mismatches exist (US-SYS-03-AC6)', async () => {
     const brokenReport: ConsistencyReport = {
       walletMismatches: [{ walletId: 'wal_<1>', balance: 100, ledgerSum: 90 }],
       unbalancedTransactionIds: ['tx_bad'],

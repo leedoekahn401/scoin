@@ -121,16 +121,16 @@ describe('Permissions', () => {
 
   afterAll(() => prisma.$disconnect());
 
-  it('rejects unauthenticated calls to protected routes with 401', async () => {
+  it('rejects unauthenticated calls to protected routes with 401 (US-AUTH-01-AC4)', async () => {
     await request(app).get('/api/v1/parent/children').expect(401);
     await request(app).get('/api/v1/admin/students').expect(401);
   });
 
-  it('rejects the SePay webhook without the API key with 401', async () => {
+  it('rejects the SePay webhook without the API key with 401 (US-SYS-01-AC1)', async () => {
     await request(app).post('/api/v1/webhooks/sepay').send({}).expect(401);
   });
 
-  it('lists every JWT-protected endpoint in the matrix', () => {
+  it('lists every JWT-protected endpoint in the matrix (NFR-SEC-04-AC1)', () => {
     const { paths } = buildOpenApiDocument();
     const protectedEndpoints = Object.entries(paths ?? {}).flatMap(([path, ops]) =>
       Object.entries(ops as Record<string, { security?: Record<string, unknown>[] }>)
@@ -140,7 +140,7 @@ describe('Permissions', () => {
     expect(protectedEndpoints.sort()).toEqual(Object.keys(MATRIX).sort());
   });
 
-  it.each(denied)('%s → 403 for %s', async (endpoint, role) => {
+  it.each(denied)('%s → 403 for %s (US-AUTH-01-AC4, NFR-SEC-04-AC1)', async (endpoint, role) => {
     const [method, path] = endpoint.split(' ') as [string, string];
     const url = path.replace(/\{\w+\}/g, () => randomUUID());
     const res = await request(app)
