@@ -33,15 +33,9 @@ A story is done when every one of its criteria passes.
 The tests in `e2e/` run on the in-browser mock API. They prove the screens, not the real API: a
 rule the server owns needs a test in `apps/api`.
 
-List the criteria no test carries yet:
-
-```bash
-ids='(US-[A-Z]+|NFR-[A-Z]+|BR)(-[0-9]+)-AC[0-9]+'
-comm -23 <(grep -oE "^(- \*\*|\| )$ids" docs/user-stories.md | grep -oE "$ids" | sort -u) \
-  <(git grep -hoE "$ids" -- '*.spec.ts' '*-spec.ts' | sort -u)
-```
-
-Swap `-23` for `-13` to list ids in tests that this page does not have.
+**Which test checks which criterion:** see [traceability](traceability.md). `pnpm trace:ac` writes that
+page from the test names; run it after changing a criterion or a test name. CI fails when the page
+is out of date or a test names an id that is not here.
 
 ## Contents
 

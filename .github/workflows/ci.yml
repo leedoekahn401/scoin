@@ -41,6 +41,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prettier --check .
+      - run: pnpm trace:ac --check # docs/traceability.md matches the criteria and test names
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
