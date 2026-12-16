@@ -7,6 +7,7 @@ import { config } from '../src/config';
 import { sha256 } from '../src/common/utils/codes';
 import { jobsService } from '../src/modules/jobs/jobs.service';
 import { mailService } from '../src/modules/notifications/mail.service';
+import { requestsService } from '../src/modules/requests/requests.service';
 import { prisma } from '../src/prisma';
 
 // UC-11 with UC-06: the student asks at the kiosk, one of two linked parents answers.
@@ -90,17 +91,17 @@ describe('Credit requests (UC-11, UC-06)', () => {
 
   afterAll(() => prisma.$disconnect());
 
-  it('refuses a student with no linked parent', async () => {
+  it('refuses a student with no linked parent (US-KIO-03-AC6)', async () => {
     const res = await ask(lonelyKiosk, { amountCredits: 50 });
     expect([res.status, code(res)]).toEqual([422, 'NO_PARENT_LINKED']);
   });
 
-  it('rejects a note over 100 characters', async () => {
+  it('rejects a note over 100 characters (US-KIO-03-AC2)', async () => {
     const res = await ask(kiosk, { amountCredits: 50, note: 'x'.repeat(101) });
     expect(res.status).toBe(400);
   });
 
-  it('rejects an amount other than 20, 50, 100 or 200 credits', async () => {
+  it('rejects an amount other than 20, 50, 100 or 200 credits (US-KIO-03-AC7)', async () => {
     for (const amountCredits of [0, 1, 30, 201, 2000]) {
       const res = await ask(kiosk, { amountCredits });
       expect([res.status, code(res)]).toEqual([400, 'VALIDATION_FAILED']);
@@ -108,7 +109,7 @@ describe('Credit requests (UC-11, UC-06)', () => {
     expect(await prisma.creditRequest.count({ where: { studentId } })).toBe(0);
   });
 
-  it('sends a request, notifies both parents, and one parent approves into a paid top-up', async () => {
+  it('sends a request, notifies both parents, and one parent approves into a paid top-up (US-KIO-03-AC1, US-KIO-03-AC3, US-PAR-05-AC2, US-PAR-05-AC3, US-PAR-05-AC6, US-PAR-05-AC7, US-PAR-10-AC1)', async () => {
     const created = await ask(kiosk, { amountCredits: 50, note: '  đi dã ngoại  ' }).expect(201);
     expect(created.body).toMatchObject({
       studentId,
@@ -169,7 +170,7 @@ describe('Credit requests (UC-11, UC-06)', () => {
     expect(paid).toMatchObject({ status: 'PAID', decidedById: dad.id });
   });
 
-  it('declines with a reason', async () => {
+  it('declines with a reason (US-PAR-05-AC5)', async () => {
     const created = await ask(kiosk, { amountCredits: 20 }).expect(201);
     const res = await request(app)
       .post(`/api/v1/parent/requests/${created.body.id}/decline`)
@@ -184,7 +185,7 @@ describe('Credit requests (UC-11, UC-06)', () => {
     });
   });
 
-  it('keeps the request open when the top-up cannot start, then expires it after 7 days', async () => {
+  it('keeps the request open when the top-up cannot start, then expires it after 7 days (US-PAR-05-AC4, US-PAR-05-AC6, US-SYS-02-AC2)', async () => {
     const created = await ask(kiosk, { amountCredits: 100 }).expect(201);
     const id: string = created.body.id;
 
@@ -210,12 +211,17 @@ describe('Credit requests (UC-11, UC-06)', () => {
     expect(code(closed)).toBe('REQUEST_CLOSED');
   });
 
-  it('allows at most 3 requests a day (BR-09)', async () => {
+  it('allows at most 3 requests a day (BR-09) (US-KIO-03-AC4)', async () => {
     const res = await ask(kiosk, { amountCredits: 20 });
     expect([res.status, code(res), res.body.error?.details]).toEqual([
       422,
       'REQUEST_LIMIT_REACHED',
       { maxPerDay: 3 },
     ]);
+
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    await expect(
+      requestsService.create(studentId, { amountCredits: 20 }, tomorrow),
+    ).resolves.toMatchObject({ status: 'PENDING' });
   });
 });

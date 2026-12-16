@@ -106,7 +106,7 @@ describe('Admin users routes (FR-ADM-04)', () => {
       expect(count).toHaveBeenCalledTimes(1);
     });
 
-    it('restricts CAFE_MANAGER listing to cashiers only', async () => {
+    it('restricts CAFE_MANAGER listing to cashiers only (US-MGR-04-AC3)', async () => {
       const findMany = jest.spyOn(prisma.user, 'findMany').mockResolvedValue([cashierRow] as never);
       jest.spyOn(prisma.user, 'count').mockResolvedValue(1);
 
@@ -130,7 +130,7 @@ describe('Admin users routes (FR-ADM-04)', () => {
   });
 
   describe('POST /api/v1/admin/users', () => {
-    it('lets ADMIN create a non-cashier staff user with hashed password', async () => {
+    it('lets ADMIN create a non-cashier staff user with hashed password (US-ADM-05-AC1)', async () => {
       const createSpy = jest.spyOn(prisma.user, 'create').mockResolvedValue(accountantRow as never);
 
       const res = await request(app)
@@ -170,7 +170,7 @@ describe('Admin users routes (FR-ADM-04)', () => {
       );
     });
 
-    it('lets CAFE_MANAGER create a CASHIER but forbids creating other roles', async () => {
+    it('lets CAFE_MANAGER create a CASHIER but forbids creating other roles (US-MGR-04-AC1, US-MGR-04-AC2)', async () => {
       jest.spyOn(prisma.user, 'create').mockResolvedValue(cashierRow as never);
 
       await request(app)
@@ -197,7 +197,7 @@ describe('Admin users routes (FR-ADM-04)', () => {
       expect(forbiddenRes.body.error.code).toBe('FORBIDDEN');
     });
 
-    it('validates username/email requirements and maps unique violations to 409', async () => {
+    it('validates username/email requirements and maps unique violations to 409 (US-ADM-05-AC2, US-MGR-04-AC5)', async () => {
       const missingUsername = await request(app)
         .post('/api/v1/admin/users')
         .set(adminAuth)
@@ -266,7 +266,7 @@ describe('Admin users routes (FR-ADM-04)', () => {
         .expect(404);
     });
 
-    it('lets CAFE_MANAGER deactivate a cashier and revokes active refresh tokens', async () => {
+    it('lets CAFE_MANAGER deactivate a cashier and revokes active refresh tokens (US-MGR-04-AC4)', async () => {
       jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(cashierRow as never);
       jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
       jest.spyOn(prisma.user, 'update').mockResolvedValue({
@@ -291,7 +291,7 @@ describe('Admin users routes (FR-ADM-04)', () => {
       );
     });
 
-    it('blocks CAFE_MANAGER from modifying non-cashiers or promoting cashiers', async () => {
+    it('blocks CAFE_MANAGER from modifying non-cashiers or promoting cashiers (US-MGR-04-AC2)', async () => {
       jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(accountantRow as never);
       await request(app)
         .patch(`/api/v1/admin/users/${accountantRow.id}`)

@@ -59,7 +59,7 @@ describe('Top-up with the mock payment provider', () => {
     return wallet.balanceCredits;
   }
 
-  it('the parent starts a top-up, a simulated transfer pays it, the wallet is credited', async () => {
+  it('the parent starts a top-up, a simulated transfer pays it, the wallet is credited (US-SYS-01-AC2)', async () => {
     const before = await balance();
 
     const created = await request(app)
@@ -102,7 +102,7 @@ describe('Top-up with the mock payment provider', () => {
     ]);
   });
 
-  it('credits what actually arrived and flags a different amount for review (BR-06)', async () => {
+  it('credits what actually arrived and flags a different amount for review (BR-06) (US-ACC-03-AC1)', async () => {
     const before = await balance();
     const { id, paymentCode } = await startTopUp(30);
 
@@ -114,7 +114,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before + 25);
   });
 
-  it('still credits a late payment for an expired top-up (BR-08)', async () => {
+  it('still credits a late payment for an expired top-up (BR-08) (US-PAR-03-AC8)', async () => {
     const before = await balance();
     const { id, paymentCode } = await startTopUp(20);
     await prisma.topUp.update({ where: { id }, data: { status: TopUpStatus.EXPIRED } });
@@ -127,7 +127,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before + 20);
   });
 
-  it('records and credits the same transfer once (NFR-REL-03)', async () => {
+  it('records and credits the same transfer once (NFR-REL-03) (US-SYS-01-AC3)', async () => {
     const before = await balance();
     const { paymentCode } = await startTopUp(10);
     const transfer = mockPaymentProvider.transfer({ amountVnd: 10_000, content: paymentCode });
@@ -143,7 +143,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before + 10);
   });
 
-  it('pays a top-up once when two transfers carry its code at the same time', async () => {
+  it('pays a top-up once when two transfers carry its code at the same time (US-SYS-01-AC4)', async () => {
     const before = await balance();
     const { paymentCode } = await startTopUp(15);
 
@@ -153,7 +153,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before + 15);
   });
 
-  it('leaves transfers without a payable top-up unmatched (FR-TOP-06)', async () => {
+  it('leaves transfers without a payable top-up unmatched (FR-TOP-06) (US-SYS-01-AC5, US-PAR-03-AC9)', async () => {
     const before = await balance();
 
     const noCode = await pay(40_000, 'tien an trua');
@@ -172,7 +172,7 @@ describe('Top-up with the mock payment provider', () => {
     expect(await balance()).toBe(before);
   });
 
-  it('rejects amounts out of range, other parents’ children and other roles', async () => {
+  it('rejects amounts out of range, other parents’ children and other roles (US-PAR-03-AC3)', async () => {
     const outOfRange = await request(app)
       .post('/api/v1/parent/topups')
       .set(asParent())
@@ -206,7 +206,7 @@ describe('Top-up with the mock payment provider', () => {
     { label: 'the default', min: 10, max: 2000, minutes: 30 },
     { label: 'changed', min: 20, max: 100, minutes: 5 },
   ])(
-    'applies $label top-up limits and expiry from the settings (BR-07, BR-08, FR-ADM-05)',
+    'applies $label top-up limits and expiry from the settings (BR-07, BR-08, FR-ADM-05) (US-PAR-03-AC1, US-PAR-03-AC2, US-ADM-06-AC2)',
     async ({ min, max, minutes }) => {
       const wanted = { topupMinCredits: min, topupMaxCredits: max, topupExpiryMinutes: minutes };
       const before = await prisma.setting.findMany({ where: { key: { in: Object.keys(wanted) } } });

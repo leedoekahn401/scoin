@@ -1,4 +1,4 @@
-import { RULES, SESSION_IDLE_MINUTES } from '@schoolcoin/types';
+import { RULES } from '@schoolcoin/types';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -16,7 +16,8 @@ const app = express()
   .use(cookieParser())
   .use(express.json())
   .use('/api/v1', authRouter)
-  .use(errorHandler);
+  .use(errorHandler)
+  .set('trust proxy', 'loopback'); // X-Forwarded-For gives a test its own sign-in rate limit
 const user = {
   id: '11111111-1111-4111-8111-111111111111',
   role: 'CASHIER',
@@ -70,7 +71,7 @@ describe('GET /api/v1/me', () => {
     expect(lookup).not.toHaveBeenCalled();
   });
 
-  it('rejects a valid token for a deactivated account', async () => {
+  it('rejects a valid token for a deactivated account (US-ADM-05-AC3, US-MGR-04-AC4)', async () => {
     jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ ...user, status: 'DEACTIVATED' });
     const response = await request(app)
       .get('/api/v1/me')
@@ -86,7 +87,7 @@ describe('PATCH /api/v1/me', () => {
   const bearer = (role: string) =>
     `Bearer ${jwt.sign({ sub: user.id, role }, config.jwt.accessSecret, { expiresIn: '1m' })}`;
 
-  it('updates only approved fields on the signed-in account and returns the profile', async () => {
+  it('updates only approved fields on the signed-in account and returns the profile (US-AUTH-06-AC1)', async () => {
     mockAccountTransaction(parent);
     const update = jest
       .spyOn(prisma.user, 'update')
@@ -123,24 +124,27 @@ describe('PATCH /api/v1/me', () => {
       stored: { TOPUP_PAID: true, LOW_BALANCE: false, NEW_REQUEST: true, CARD_LOCKED: true },
       lowBalance: false,
     },
-  ])('merges a partial email update with $label', async ({ stored, lowBalance }) => {
-    const emailPrefs = {
-      TOPUP_PAID: false,
-      LOW_BALANCE: lowBalance,
-      NEW_REQUEST: true,
-      CARD_LOCKED: true,
-    };
-    mockAccountTransaction({ ...parent, emailPrefs: stored });
-    const update = jest.spyOn(prisma.user, 'update').mockResolvedValue({ ...parent, emailPrefs });
-    const response = await request(app)
-      .patch(path)
-      .set('Authorization', bearer(parent.role))
-      .send({ emailPrefs: { TOPUP_PAID: false } })
-      .expect(200);
+  ])(
+    'merges a partial email update with $label (US-PAR-10-AC2)',
+    async ({ stored, lowBalance }) => {
+      const emailPrefs = {
+        TOPUP_PAID: false,
+        LOW_BALANCE: lowBalance,
+        NEW_REQUEST: true,
+        CARD_LOCKED: true,
+      };
+      mockAccountTransaction({ ...parent, emailPrefs: stored });
+      const update = jest.spyOn(prisma.user, 'update').mockResolvedValue({ ...parent, emailPrefs });
+      const response = await request(app)
+        .patch(path)
+        .set('Authorization', bearer(parent.role))
+        .send({ emailPrefs: { TOPUP_PAID: false } })
+        .expect(200);
 
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { emailPrefs } }));
-    expect(response.body.emailPrefs).toEqual(emailPrefs);
-  });
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { emailPrefs } }));
+      expect(response.body.emailPrefs).toEqual(emailPrefs);
+    },
+  );
 
   it('rejects email preferences for a non-parent before updating the account', async () => {
     mockAccountTransaction(user);
@@ -179,14 +183,29 @@ describe('POST /api/v1/auth/login', () => {
   });
 
   it.each([
-    { role: 'CASHIER', identifier: ' Cashier1 ', email: null, username: 'cashier1' },
+    {
+      role: 'CASHIER',
+      identifier: ' Cashier1 ',
+      email: null,
+      username: 'cashier1',
+      idleMinutes: 12 * 60,
+    },
     {
       role: 'PARENT',
       identifier: ' Parent@example.test ',
       email: 'parent@example.test',
       username: null,
+      idleMinutes: 30 * 24 * 60,
     },
-  ] as const)('issues a session for $role', async ({ role, identifier, email, username }) => {
+    ...(['CAFE_MANAGER', 'ACCOUNTANT', 'ADMIN'] as const).map((role) => ({
+      role,
+      identifier: 'staff@example.test',
+      email: 'staff@example.test',
+      username: null,
+      idleMinutes: 30,
+    })),
+  ] as const)('issues a session for $role (US-AUTH-01-AC1, US-AUTH-04-AC1)', async (account) => {
+    const { role, identifier, email, username, idleMinutes } = account;
     mockAccountTransaction({ ...user, role, email, username, passwordHash });
     const lookup = jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({
       ...user,
@@ -207,6 +226,7 @@ describe('POST /api/v1/auth/login', () => {
     const now = Date.now();
     const response = await request(app)
       .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', '192.0.2.10')
       .send({ identifier, password })
       .expect(200);
 
@@ -252,12 +272,12 @@ describe('POST /api/v1/auth/login', () => {
       data: { userId: user.id, tokenHash: expectedHash, expiresAt: expect.any(Date) },
     });
     const expiresAt = createRefresh.mock.calls[0][0].data.expiresAt as Date;
-    const ttl = SESSION_IDLE_MINUTES[role] * 60_000;
+    const ttl = idleMinutes * 60_000;
     expect(expiresAt.getTime()).toBeGreaterThanOrEqual(now + ttl);
     expect(expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + ttl);
   });
 
-  it('persists the failed attempt without issuing a session', async () => {
+  it('persists the failed attempt without issuing a session (US-AUTH-01-AC2)', async () => {
     const account = { ...user, passwordHash, failedLogins: 2 };
     mockAccountTransaction(account);
     jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(account);
@@ -277,7 +297,26 @@ describe('POST /api/v1/auth/login', () => {
     });
   });
 
-  it('locks for 15 minutes on the fifth wrong password', async () => {
+  it('answers an unknown account exactly like a wrong password (US-AUTH-01-AC3)', async () => {
+    const account = { ...user, passwordHash };
+    mockAccountTransaction(account);
+    jest.spyOn(prisma.user, 'update').mockResolvedValue(account);
+    const signIn = () =>
+      request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', '192.0.2.10')
+        .send({ identifier: user.username, password: 'wrong password' })
+        .expect(401);
+
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(account);
+    const wrongPassword = await signIn();
+    jest.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(null);
+    const unknown = await signIn();
+
+    expect(unknown.body).toEqual(wrongPassword.body);
+  });
+
+  it('locks for 15 minutes on the fifth wrong password (US-AUTH-05-AC1)', async () => {
     const account = { ...user, passwordHash, failedLogins: RULES.LOGIN_MAX_ATTEMPTS - 1 };
     mockAccountTransaction(account);
     jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(account);
@@ -298,7 +337,7 @@ describe('POST /api/v1/auth/login', () => {
     expect(expiry.getTime()).toBeLessThanOrEqual(Date.now() + 15 * 60_000);
   });
 
-  it('rejects a correct password if a concurrent attempt has locked the account', async () => {
+  it('rejects a correct password if a concurrent attempt has locked the account (US-AUTH-05-AC2)', async () => {
     const lockedUntil = new Date(Date.now() + 15 * 60_000);
     mockAccountTransaction({ ...user, passwordHash, lockedUntil });
     jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ ...user, passwordHash });
@@ -317,7 +356,7 @@ describe('POST /api/v1/auth/login', () => {
     expect(createRefresh).not.toHaveBeenCalled();
   });
 
-  it('allows a correct password after the lock expires and clears the counter', async () => {
+  it('allows a correct password after the lock expires and clears the counter (US-AUTH-05-AC3)', async () => {
     const account = { ...user, passwordHash, failedLogins: 2, lockedUntil: new Date(0) };
     mockAccountTransaction(account);
     jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(account);
@@ -351,7 +390,7 @@ describe('POST /api/v1/auth/login', () => {
 describe('POST /api/v1/auth/refresh', () => {
   const cookie = `refresh_token=${'a'.repeat(43)}`;
 
-  it('replaces the cookie and rejects reuse of the original token', async () => {
+  it('replaces the cookie and rejects reuse of the original token (US-AUTH-04-AC3)', async () => {
     const transaction = mockAccountTransaction(user);
     const revoke = jest
       .spyOn(prisma.refreshToken, 'updateMany')
@@ -599,7 +638,7 @@ describe('POST /api/v1/auth/change-password', () => {
       error: 'VALIDATION_FAILED',
     },
   ])(
-    'rejects invalid password input with $error before updating',
+    'rejects invalid password input with $error before updating (US-AUTH-06-AC3)',
     async ({ current, newValue, status, error }) => {
       jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({ ...user, passwordHash });
       const update = jest.spyOn(prisma.user, 'updateMany');
@@ -633,7 +672,7 @@ describe('POST /api/v1/auth/forgot-password', () => {
   };
 
   it.each(['PARENT', 'ADMIN'] as const)(
-    'stores a token hash and emails the %s reset link',
+    'stores a token hash and emails the %s reset link (US-AUTH-03-AC1, US-AUTH-03-AC2)',
     async (role) => {
       const lookup = jest
         .spyOn(prisma.user, 'findUnique')
@@ -667,7 +706,7 @@ describe('POST /api/v1/auth/forgot-password', () => {
     },
   );
 
-  it('returns the same 204 for an unknown or inactive email without sending mail', async () => {
+  it('returns the same 204 for an unknown or inactive email without sending mail (US-AUTH-03-AC1)', async () => {
     jest.spyOn(prisma.user, 'findUnique').mockResolvedValue(null);
     const create = jest.spyOn(prisma.passwordResetToken, 'create');
     const send = jest.spyOn(mailService, 'send');
@@ -714,7 +753,7 @@ describe('POST /api/v1/auth/reset-password', () => {
     createdAt: user.createdAt,
   };
 
-  it('consumes the token, stores a new hash and revokes the other recovery links and refresh sessions', async () => {
+  it('consumes the token, stores a new hash and revokes the other recovery links and refresh sessions (US-AUTH-03-AC3)', async () => {
     mockAccountTransaction(user);
     const lookup = jest.spyOn(prisma.passwordResetToken, 'findUnique').mockResolvedValue(reset);
     const consume = jest
@@ -747,7 +786,7 @@ describe('POST /api/v1/auth/reset-password', () => {
     { label: 'unknown', record: null },
     { label: 'expired', record: { ...reset, expiresAt: new Date(0) } },
     { label: 'used', record: { ...reset, usedAt: user.createdAt } },
-  ])('rejects a $label token', async ({ record }) => {
+  ])('rejects a $label token (US-AUTH-02-AC3, US-AUTH-03-AC4)', async ({ record }) => {
     jest.spyOn(prisma.passwordResetToken, 'findUnique').mockResolvedValue(record);
     const transaction = jest.spyOn(prisma, '$transaction');
     const response = await request(app).post(path).send({ token, password }).expect(422);

@@ -128,7 +128,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
 
   afterAll(() => prisma.$disconnect());
 
-  it('returns summaries only for the signed-in parent’s linked children', async () => {
+  it('returns summaries only for the signed-in parent’s linked children (US-PAR-01-AC1)', async () => {
     const res = await request(app)
       .get(path)
       .set('Authorization', `Bearer ${parentToken}`)
@@ -164,7 +164,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
     );
   });
 
-  it('returns an empty list for a parent with no links', async () => {
+  it('returns an empty list for a parent with no links (US-PAR-01-AC2)', async () => {
     await request(app).get(path).set('Authorization', `Bearer ${unlinkedToken}`).expect(200, []);
   });
 
@@ -172,7 +172,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
     await request(app).get(path).set('Authorization', `Bearer ${adminToken}`).expect(403);
   });
 
-  it('returns child details with net daily spending and the other parent for either viewer', async () => {
+  it('returns child details with net daily spending and the other parent for either viewer (US-PAR-02-AC1, US-PAR-02-AC2)', async () => {
     const expected = {
       studentId: childId,
       studentCode: childCode,
@@ -214,7 +214,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
     });
   });
 
-  it('rejects detail requests without a token, parent role, or link to that child', async () => {
+  it('rejects detail requests without a token, parent role, or link to that child (US-PAR-01-AC3)', async () => {
     const detailPath = `${path}/${secondChildId}`;
     await request(app).get(detailPath).expect(401);
     await request(app).get(detailPath).set('Authorization', `Bearer ${adminToken}`).expect(403);
@@ -238,7 +238,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
       return token ? patch.set('Authorization', `Bearer ${token}`) : patch;
     }
 
-    it('rejects invalid input and parents without a link', async () => {
+    it('rejects invalid input and parents without a link (US-PAR-06-AC1, US-PAR-06-AC5)', async () => {
       const valid = { dailyLimitCredits: 40 };
       await patchControls(childId, valid).expect(401);
       await patchControls(childId, valid, adminToken).expect(403);
@@ -256,7 +256,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
       }
     });
 
-    it('merges changes from both parents and lets either parent remove a control', async () => {
+    it('merges changes from both parents and lets either parent remove a control (US-PAR-06-AC2, US-PAR-06-AC3, US-PAR-07-AC1)', async () => {
       const child = await prisma.student.create({
         data: {
           studentCode: `P${randomUUID()}`,
@@ -312,7 +312,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
       });
     });
 
-    it('applies the committed limit to a charge waiting to lock the wallet', async () => {
+    it('applies the committed limit to a charge waiting to lock the wallet (US-PAR-06-AC4)', async () => {
       const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
       const card = await prisma.card.create({
         data: { studentId: secondChildId, code: randomUUID(), issuedById: cashier.id },
@@ -374,14 +374,14 @@ describe('Parent linked children (FR-FAM-04)', () => {
     const lockCard = (studentId: string) => request(app).post(`${path}/${studentId}/card/lock`);
     const bearer = (token: string) => `Bearer ${token}`;
 
-    it('requires a valid student ID and a linked parent', async () => {
+    it('requires a valid student ID and a linked parent (US-PAR-08-AC5)', async () => {
       await lockCard(childId).expect(401);
       await lockCard(childId).set('Authorization', bearer(adminToken)).expect(403);
       await lockCard(childId).set('Authorization', bearer(unlinkedToken)).expect(403);
       await lockCard('invalid-id').set('Authorization', bearer(parentToken)).expect(400);
     });
 
-    it('returns current child details when there is no active card', async () => {
+    it('returns current child details when there is no active card (US-PAR-08-AC4)', async () => {
       const child = await prisma.student.create({
         data: {
           studentCode: `P${randomUUID()}`,
@@ -395,7 +395,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
       expect(res.body).toMatchObject({ studentId: child.id, card: null, cardStatus: null });
     });
 
-    it('locks the card once for both parents and stops a pending POS charge', async () => {
+    it('locks the card once for both parents and stops a pending POS charge (US-PAR-08-AC1, US-PAR-08-AC2, US-KIO-01-AC2)', async () => {
       const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
       const child = await prisma.student.create({
         data: {
@@ -489,7 +489,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
     const history = (studentId: string) => request(app).get(`${path}/${studentId}/transactions`);
     const bearer = (token: string) => `Bearer ${token}`;
 
-    it('requires a linked parent and validates transaction filters', async () => {
+    it('requires a linked parent and validates transaction filters (US-PAR-01-AC3)', async () => {
       await history(childId).expect(401);
       await history(childId).set('Authorization', bearer(adminToken)).expect(403);
       await history(childId).set('Authorization', bearer(unlinkedToken)).expect(403);
@@ -506,7 +506,7 @@ describe('Parent linked children (FR-FAM-04)', () => {
       }
     });
 
-    it('paginates the student ledger by Vietnam date and includes the saved order lines', async () => {
+    it('paginates the student ledger by Vietnam date and includes the saved order lines (US-PAR-02-AC3, US-PAR-02-AC4, US-POS-04-AC5)', async () => {
       const cashier = await prisma.user.findUniqueOrThrow({ where: { username: 'cashier1' } });
       const child = await prisma.student.create({
         data: {

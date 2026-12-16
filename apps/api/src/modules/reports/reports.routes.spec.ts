@@ -75,7 +75,7 @@ describe('sales report (FR-RPT-01)', () => {
     ]);
   });
 
-  it('groups completed sales by Vietnamese day, item and category using sale snapshots', async () => {
+  it('groups completed sales by Vietnamese day, item and category using sale snapshots (US-MGR-05-AC1)', async () => {
     const response = await request(server).get(path).set('Authorization', as(Role.CAFE_MANAGER));
     expect(response.status).toBe(200);
     expect(findOrders).toHaveBeenCalledWith(
@@ -103,7 +103,7 @@ describe('sales report (FR-RPT-01)', () => {
     });
   });
 
-  it('exports the same daily totals as plain CSV for the admin download', async () => {
+  it('exports the same daily totals as plain CSV for the admin download (US-MGR-05-AC2)', async () => {
     const response = await request(server)
       .get(`${path}&format=csv`)
       .set('Authorization', as(Role.ACCOUNTANT))
@@ -114,7 +114,7 @@ describe('sales report (FR-RPT-01)', () => {
     );
   });
 
-  it('rejects unauthenticated, forbidden and reversed-date requests before querying orders', async () => {
+  it('rejects unauthenticated, forbidden and reversed-date requests before querying orders (US-MGR-05-AC3)', async () => {
     await request(server).get(path).expect(401);
     await request(server)
       .get(`${path}&format=csv`)
@@ -154,7 +154,7 @@ describe('top-up report (FR-RPT-02)', () => {
     ]);
   });
 
-  it('counts each posted top-up once, grouping credited amounts by method and Vietnam day', async () => {
+  it('counts each posted top-up once, grouping credited amounts by method and Vietnam day (US-ACC-06-AC1)', async () => {
     const response = await request(server)
       .get(path)
       .query(range)
@@ -186,7 +186,7 @@ describe('top-up report (FR-RPT-02)', () => {
     });
   });
 
-  it('exports both payment methods and their daily total as plain CSV', async () => {
+  it('exports both payment methods and their daily total as plain CSV (US-ACC-06-AC1)', async () => {
     const response = await request(server)
       .get(path)
       .query({ ...range, format: 'csv' })
@@ -227,7 +227,7 @@ describe('outstanding balance report (FR-RPT-03)', () => {
     ]);
   });
 
-  it('reports the current total, class totals and ranked student wallets including zero balances', async () => {
+  it('reports the current total, class totals and ranked student wallets including zero balances (US-ACC-06-AC2)', async () => {
     const response = await request(server)
       .get(path)
       .set('Authorization', as(Role.ACCOUNTANT))
@@ -353,7 +353,7 @@ describe('SePay reconciliation report (FR-RPT-04)', () => {
     ]);
   });
 
-  it('reconciles incoming transfers by bank date and preserves unmatched and ignored details', async () => {
+  it('reconciles incoming transfers by bank date and preserves unmatched and ignored details (US-ACC-06-AC3)', async () => {
     const { body } = await request(server)
       .get(path)
       .query(range)
@@ -454,7 +454,7 @@ describe('admin dashboard (FR-RPT-05)', () => {
 
   afterEach(() => jest.useRealTimers());
 
-  it('returns today’s totals, the seven-day series and recent orders from one snapshot', async () => {
+  it('returns today’s totals, the seven-day series and recent orders from one snapshot (US-ACC-06-AC4)', async () => {
     orders
       .mockResolvedValueOnce([
         { createdAt: new Date('2026-09-26T17:00:00Z'), totalCredits: 10 },

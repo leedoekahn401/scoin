@@ -8,8 +8,8 @@ labels: feature
 
 **What to build**
 
-**Acceptance criteria**
+**Acceptance criteria** (ids from `docs/user-stories.md`; add missing ones there first)
 
-- [ ]
+- [ ] US-xxx-xx-AC1
 
 **Owner:** BE-1 / BE-2 / BE-3 / BE-4 / FE-1 / FE-2

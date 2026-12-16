@@ -67,7 +67,7 @@ describe('Audit trail of staff actions', () => {
 
   afterAll(() => prisma.$disconnect());
 
-  it('records students, cards, PINs and parents, with the old value when one changes', async () => {
+  it('records students, cards, PINs and parents, with the old value when one changes (US-ADM-08-AC1, US-ADM-08-AC2)', async () => {
     const created = await audited('STUDENT_CREATED', () =>
       call('post', 'students', {
         studentCode: `A${randomInt(1e8)}`,
@@ -123,7 +123,7 @@ describe('Audit trail of staff actions', () => {
     );
   });
 
-  it('records the price of a menu item before and after', async () => {
+  it('records the price of a menu item before and after (US-MGR-01-AC5, US-ADM-08-AC1, US-ADM-08-AC2)', async () => {
     const category = await audited('MENU_CATEGORY_CREATED', () =>
       call('post', 'menu/categories', { name: `Nhật ký ${randomUUID()}` }),
     );
@@ -149,7 +149,7 @@ describe('Audit trail of staff actions', () => {
     });
   });
 
-  it('records staff accounts and kiosks, never a password or key', async () => {
+  it('records staff accounts and kiosks, never a password or key (US-ADM-08-AC1, US-ADM-08-AC2)', async () => {
     const password = 'audit-secret-1';
     const user = await audited('USER_CREATED', () =>
       call('post', 'users', {
@@ -194,7 +194,7 @@ describe('Audit trail of staff actions', () => {
     expect(logged).not.toMatch(/passwordHash|argon2/);
   });
 
-  it('records money actions', async () => {
+  it('records money actions (US-ADM-08-AC1, US-ADM-08-AC2)', async () => {
     await audited('CASH_TOPUP_CREATED', () =>
       call('post', 'topups/cash', { studentId, amountCredits: 50 }),
     );

@@ -4,11 +4,11 @@
 
 ## Requirements covered
 
-<!-- FR-xxx-xx, UC-xx -->
+<!-- FR-xxx-xx, and the criteria delivered: US-xxx-xx-AC1… (docs/user-stories.md) -->
 
 ## Checklist
 
-- [ ] Tests added or updated (unit and/or e2e)
+- [ ] Tests added or updated (unit and/or e2e), named with the criterion they check
 - [ ] Schema changed? One new migration in this PR, no edits to applied ones
 - [ ] API changed? `pnpm api:generate` run and the regenerated client committed
 - [ ] Money stays in integer credits; "today" uses `vn-day.ts`

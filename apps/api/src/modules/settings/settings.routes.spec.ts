@@ -117,7 +117,7 @@ describe('Settings routes (FR-ADM-05)', () => {
       },
     };
 
-    it('validates body bounds and rejects topUpMinCredits > topUpMaxCredits', async () => {
+    it('validates body bounds and rejects topUpMinCredits > topUpMaxCredits (US-ADM-06-AC4)', async () => {
       await request(app)
         .put('/api/v1/admin/settings')
         .set(adminAuth)
@@ -134,7 +134,7 @@ describe('Settings routes (FR-ADM-05)', () => {
       expect(res.body.error.details).toEqual({ field: 'topUpMinCredits', min: 500, max: 100 });
     });
 
-    it('upserts all five setting keys and writes before/after audit log atomically', async () => {
+    it('upserts all five setting keys and writes before/after audit log atomically (US-ADM-06-AC5)', async () => {
       jest.spyOn(prisma, '$transaction').mockImplementation(async (work) => work(prisma));
       jest.spyOn(prisma.setting, 'findMany').mockResolvedValue(seededRows as never);
       const upsertSpy = jest.spyOn(prisma.setting, 'upsert').mockResolvedValue({} as never);

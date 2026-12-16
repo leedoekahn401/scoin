@@ -15,7 +15,9 @@ async function enterPin(page: Page, pin: string) {
   }
 }
 
-test('cashier scans a card, charges the student and voids the order', async ({ page }) => {
+test('cashier scans a card, charges the student and voids the order (US-POS-02-AC1, US-POS-06-AC1, US-POS-04-AC1, US-POS-05-AC2)', async ({
+  page,
+}) => {
   await signInCashier(page);
 
   // A USB scanner types the card code fast and presses Enter, wherever focus is (FR-POS-03/09).
@@ -49,7 +51,9 @@ test('cashier scans a card, charges the student and voids the order', async ({ p
   await expect(row).toContainText('Đã hủy');
 });
 
-test('an order above the PIN threshold asks the student for a PIN', async ({ page }) => {
+test('an order above the PIN threshold asks the student for a PIN (US-POS-03-AC2, US-POS-03-AC3, US-POS-03-AC4)', async ({
+  page,
+}) => {
   await signInCashier(page);
   await pickDemoCard(page, 'Nguyễn Gia Bảo · 8A1');
   await expect(page.getByText('Lớp 8A1')).toBeVisible();
@@ -75,7 +79,7 @@ test('an order above the PIN threshold asks the student for a PIN', async ({ pag
   await expect(page.getByRole('button', { name: 'Thu tiền' })).toBeDisabled();
 });
 
-test('the POS declines an order the wallet cannot cover', async ({ page }) => {
+test('the POS declines an order the wallet cannot cover (US-POS-04-AC2)', async ({ page }) => {
   await signInCashier(page);
   await pickDemoCard(page, 'Nguyễn Minh Anh · 6A1');
   await expect(page.getByText('Lớp 6A1')).toBeVisible();
@@ -96,7 +100,9 @@ test('the POS declines an order the wallet cannot cover', async ({ page }) => {
   await expect(page.getByText('Số dư còn lại 14 xu')).toBeVisible();
 });
 
-test('cashier builds a cart, changes quantities and switches student', async ({ page }) => {
+test('cashier builds a cart, changes quantities and switches student (US-POS-01-AC1, US-POS-01-AC3, US-POS-02-AC4)', async ({
+  page,
+}) => {
   await signInCashier(page);
 
   // Category filter.
@@ -139,7 +145,9 @@ test('cashier builds a cart, changes quantities and switches student', async ({ 
   await expect(webcam).toBeHidden();
 });
 
-test('cashier reviews today orders, searches them and ends the shift', async ({ page }) => {
+test('cashier reviews today orders, searches them and ends the shift (US-AUTH-01-AC7)', async ({
+  page,
+}) => {
   await pinClockAfterLunch(page);
   await signInCashier(page, 'thungan2');
   await page.getByRole('link', { name: 'Đơn hôm nay' }).click();
@@ -159,7 +167,7 @@ test('cashier reviews today orders, searches them and ends the shift', async ({ 
   await expect(page).toHaveURL(/\/login/);
 });
 
-test('only cashier accounts can use the POS', async ({ page }) => {
+test('only cashier accounts can use the POS (US-AUTH-01-AC2, US-AUTH-01-AC6)', async ({ page }) => {
   await signIn(page, 'thungan1', 'sai-mat-khau', 'Tên đăng nhập');
   await expect(page.getByText('Tên đăng nhập hoặc mật khẩu không đúng.')).toBeVisible();
 

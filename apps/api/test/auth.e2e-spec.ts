@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { hashSecret } from '../src/common/utils/hash';
@@ -38,7 +39,7 @@ describe('Auth sessions (FR-AUTH-05)', () => {
     };
   }
 
-  it('rotates a refresh token once when two requests race', async () => {
+  it('rotates a refresh token once when two requests race (US-AUTH-04-AC3)', async () => {
     const session = await signInCashier();
 
     const responses = await Promise.all([refresh(session.cookie), refresh(session.cookie)]);
@@ -57,7 +58,7 @@ describe('Auth sessions (FR-AUTH-05)', () => {
     await refresh(replacementHeader.split(';')[0]).expect(200);
   });
 
-  it('rejects an expired cookie without creating a replacement session', async () => {
+  it('rejects an expired cookie without creating a replacement session (US-AUTH-04-AC2)', async () => {
     const session = await signInCashier();
     await prisma.refreshToken.updateMany({
       where: { userId: session.userId },
@@ -72,7 +73,7 @@ describe('Auth sessions (FR-AUTH-05)', () => {
     expect(sessions[0].revokedAt).toBeNull();
   });
 
-  it('rolls back rotation for a deactivated account', async () => {
+  it('rolls back rotation for a deactivated account (US-ADM-05-AC3, US-MGR-04-AC4)', async () => {
     const session = await signInCashier();
     await prisma.user.update({ where: { id: session.userId }, data: { status: 'DEACTIVATED' } });
 
@@ -82,9 +83,13 @@ describe('Auth sessions (FR-AUTH-05)', () => {
     const sessions = await prisma.refreshToken.findMany({ where: { userId: session.userId } });
     expect(sessions).toHaveLength(1);
     expect(sessions[0].revokedAt).toBeNull();
+    await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: session.username, password })
+      .expect(401);
   });
 
-  it('logs out the current session and leaves another session for the same account usable', async () => {
+  it('logs out the current session and leaves another session for the same account usable (US-AUTH-04-AC4)', async () => {
     const session = await signInCashier();
     const otherLogin = await request(app)
       .post('/api/v1/auth/login')
@@ -99,7 +104,7 @@ describe('Auth sessions (FR-AUTH-05)', () => {
     await refresh(otherHeader.split(';')[0]).expect(200);
   });
 
-  it('replaces a preset parent password and allows login with the new one', async () => {
+  it('replaces a preset parent password and allows login with the new one (US-AUTH-06-AC2)', async () => {
     const email = `preset-${randomUUID()}@example.test`;
     const newPassword = 'new parent password';
     const parent = await prisma.user.create({
@@ -158,7 +163,52 @@ describe('Auth password recovery (FR-AUTH-03)', () => {
     expect(records[0].usedAt).toBeNull();
   });
 
-  it('accepts only one concurrent reset and revokes older links and refresh cookies', async () => {
+  it('lets a parent created by the school set a password from the setup link and sign in (US-AUTH-02-AC1, US-AUTH-02-AC2)', async () => {
+    const admin = await prisma.user.findUniqueOrThrow({
+      where: { email: 'admin@schoolcoin.local' },
+    });
+    const token = jwt.sign({ sub: admin.id, role: admin.role }, config.jwt.accessSecret, {
+      expiresIn: '5m',
+    });
+    const student = await prisma.student.create({
+      data: {
+        studentCode: `S${randomUUID()}`,
+        fullName: 'Setup Link Student',
+        className: '6A',
+        wallet: { create: {} },
+      },
+    });
+    const email = `setup-${randomUUID()}@example.test`;
+    const password = 'first parent password';
+    const send = jest.spyOn(mailService, 'send').mockResolvedValue(undefined);
+
+    const started = Date.now();
+    await request(app)
+      .post('/api/v1/admin/parents')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ fullName: 'New Parent', email, studentIds: [student.id] })
+      .expect(201);
+    expect(send).toHaveBeenCalledTimes(1);
+    const setupToken = send.mock.calls[0][2].match(/\?token=([A-Za-z0-9_-]+)/)![1];
+    const { expiresAt } = await prisma.passwordResetToken.findFirstOrThrow({
+      where: { user: { email } },
+    });
+    const hours = 60 * 60_000;
+    expect(expiresAt.getTime()).toBeGreaterThanOrEqual(started + 12 * hours);
+    expect(expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 12 * hours);
+
+    const setPassword = () =>
+      request(app).post('/api/v1/auth/reset-password').send({ token: setupToken, password });
+    await setPassword().expect(204);
+    await setPassword().expect(422);
+    await request(app)
+      .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', '192.0.2.21')
+      .send({ identifier: email, password })
+      .expect(200);
+  });
+
+  it('accepts only one concurrent reset and revokes older links and refresh cookies (US-AUTH-03-AC3)', async () => {
     const email = `reset-${randomUUID()}@example.test`;
     const originalPassword = 'original test password';
     const passwords = ['first test password', 'second test password'];
@@ -201,7 +251,7 @@ describe('Auth profile (FR-AUTH-02, FR-NOT-04)', () => {
 
   afterAll(() => prisma.$disconnect());
 
-  it('preserves both changes when a parent patches different email options concurrently', async () => {
+  it('preserves both changes when a parent patches different email options concurrently (US-PAR-10-AC2)', async () => {
     const email = `profile-${randomUUID()}@example.test`;
     const password = 'profile test password';
     await prisma.user.create({
@@ -242,7 +292,7 @@ describe('Auth login lockout (FR-AUTH-06)', () => {
 
   afterAll(() => prisma.$disconnect());
 
-  it('counts five concurrent failures and allows login after the lock expires', async () => {
+  it('counts five concurrent failures and allows login after the lock expires (US-AUTH-05-AC1, US-AUTH-05-AC2, US-AUTH-05-AC3)', async () => {
     const username = `lockout-${randomUUID()}`;
     const password = 'valid test password';
     const user = await prisma.user.create({
@@ -282,7 +332,7 @@ describe('Auth sessions in two browser apps', () => {
   afterEach(() => jest.restoreAllMocks());
   afterAll(() => prisma.$disconnect());
 
-  it('refreshes and signs out the parent without changing the admin session in the same browser', async () => {
+  it('refreshes and signs out the parent without changing the admin session in the same browser (US-AUTH-04-AC4)', async () => {
     const parentOrigin = 'http://localhost:3002';
     const adminOrigin = 'http://localhost:3004';
     jest.replaceProperty(config, 'corsOrigins', [parentOrigin, adminOrigin]);
