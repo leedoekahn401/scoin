@@ -2,11 +2,12 @@
 
 Applies to every AI coding agent (Kiro, Claude Code, Cursor, opencode, Copilot…) and to humans working in this repo.
 
-## Spec-driven development
+## Spec-driven and test-driven development
 
-For behavior changes, bug fixes, and refactors, read and follow the [SDD protocol](docs/sdd-protocol.md) by default.
+For behavior changes, bug fixes, and refactors, read and follow the [SDD + TDD protocol](docs/sdd-protocol.md) by default.
 
 - Before editing code, find the relevant requirements and define observable acceptance criteria. For refactors, capture the behavior to preserve.
+- For new behavior and bug fixes, run a failing test before changing production code, make it pass, then refactor with tests green. For a pure refactor, run the same passing checks before and after. Follow the protocol for manual checks and exceptions.
 - If a missing or conflicting business rule changes the expected outcome, ask for that decision and continue independent work.
 - Verify each criterion within the requested scope. Report the evidence and any gaps. Mark implementation complete only when all required criteria and checks pass.
 
