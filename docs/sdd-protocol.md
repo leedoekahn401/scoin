@@ -1,11 +1,11 @@
-# Spec-driven development protocol for coding agents
+# Spec-driven and test-driven development protocol (SDD + TDD)
 
 Apply this protocol under [AGENTS.md](../AGENTS.md). Start from the requested outcome. Derive the acceptance criteria (AC), implementation scope, and verification steps yourself.
 
 ## 1. Determine scope
 
 - **Review only** — Inspect the relevant evidence within the user's limits. Report findings and gaps. Stop before editing.
-- **Plan only** — Complete steps 2 (expected behavior) and 3 (criteria and checks), then stop before editing. Return the proposed change, checks, and unresolved decisions.
+- **Plan only** — Complete steps 2–4 (expected behavior, criteria, and test design), then stop before editing. Return the proposed change, checks, and unresolved decisions.
 - **Implement** — Complete all steps. For a trivial edit (copy, comments, formatting; no change in behavior), a single expected outcome and a direct check suffice.
 
 Keep the working notes in the current task unless the change calls for a persistent spec update. Reuse existing IDs and artifacts.
@@ -20,7 +20,7 @@ Find the relevant rule or use case in [SRS v1.1](srs/schoolcoin-srs-v1.1.md). Co
 
 If a missing or conflicting rule changes the expected outcome, present one concrete input and the competing outcomes. Ask for the decision and pause only the dependent work. Resolve reversible technical choices using repository conventions.
 
-## 3. Define criteria and checks
+## 3. Define acceptance criteria
 
 Start from the criteria in [user stories](user-stories.md#acceptance-criteria) and use their IDs. If a behavior has none, add one there, following its rules, as part of the change. For each affected behavior, fill in one line before choosing an implementation.
 
@@ -30,20 +30,41 @@ Start from the criteria in [user stories](user-stories.md#acceptance-criteria) a
 
 Cover relevant boundaries, failure paths, and effects that must never occur. Specify units and thresholds. For performance criteria, include the load and measurement conditions.
 
-Trace each AC from the normal entry point to the component that owns the rule. Identify affected callers, stored data, permissions, and transaction boundaries. Choose a check that would fail if the rule were violated. Inspect existing assertions before adding tests.
+## 4. Design tests
 
-Give each new or changed AC an automated test that fails without the change, and end the test's name with the AC ID. A rule the server owns needs a test in `apps/api`; `e2e/` runs on a mock API. If an AC cannot be automated, state the manual check and why [on its own line](user-stories.md#acceptance-criteria); CI fails on an AC with neither a test nor a reason. Then run `pnpm trace:ac` and commit the updated [traceability page](traceability.md).
+Read the area-specific guidance linked from [AGENTS.md](../AGENTS.md) before writing tests or production code. Trace each AC from the normal entry point to the component that owns the rule. Identify affected callers, stored data, permissions, and transaction boundaries. Choose a check that would fail if the rule were violated. Inspect existing assertions before adding tests.
 
-## 4. Implement and verify
+For each AC, identify the scenario, test level, and assertions that prove each expected effect. Reuse existing coverage. Choose unit tests for isolated rules, API integration tests for persistence and transactions, and screen tests for user interactions. A rule the server owns needs a test in `apps/api` because `e2e/` uses a mock API. For money movements, consider retries, concurrent requests, rollback, and the resulting balance and ledger entries.
 
-1. Read the area-specific guidance linked from AGENTS.md. Make the smallest independently verifiable change.
-2. Run the targeted check, then affected regression tests and required repository checks. For frontend changes, run `pnpm lint:design`, `pnpm lint`, and `pnpm typecheck`. For backend changes, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e`. **`pnpm test:e2e` wipes the database in `DATABASE_URL`**: point it at a disposable test database. The [setup](../apps/api/test/setup.ts) only refuses a URL that does not contain `test`.
+**Database safety** — Before any API e2e run, including a single targeted test, verify that `DATABASE_URL` points to a disposable test database. [Setup](../apps/api/test/setup.ts) resets the database and only checks whether the URL contains `test`.
+
+## 5. Red — demonstrate the missing behavior
+
+For each new or changed behavior or bug fix, write or select the smallest test that exercises it **before changing production code**. Give each new or changed AC an automated test and end the test name with the AC ID. For a bug, reproduce the reported failure and keep the test as a regression check.
+
+Run the targeted test. Record the command and the expected and actual results. A setup failure or unrelated error does not establish Red. If the test already passes, check the inputs, execution path, and assertions. If the behavior already exists, report the passing baseline and avoid an unnecessary code change.
+
+- **Pure refactor** — Run the preservation tests from step 2 and establish a passing baseline. Go directly to step 7.
+- **Manual verification** — If automation is infeasible, document the manual steps, expected result, and reason [on the AC's own line](user-stories.md#acceptance-criteria). Run the check before and after where possible. Explain any missing baseline. An exception never counts as evidence of a pass.
+
+## 6. Green — implement one behavior
+
+Make the smallest change that satisfies the criterion. Rerun the same check and confirm the expected effects. If it fails, diagnose the cause and repeat. Never weaken assertions, skip failing tests, or change expected values just to get a pass. If a test misstates the requirement, cite the rule, correct the test, and recheck the baseline.
+
+## 7. Refactor and verify
+
+Improve the structure where useful, rerunning the same checks after each change. Repeat steps 5–7 for the next behavior. After the last cycle, verify the complete change.
+
+1. When criteria or test links change, run `pnpm trace:ac` and commit the updated [traceability page](traceability.md). CI rejects an AC with neither a test nor a reason. Inspect the assertions because a linked test name alone cannot prove an AC.
+2. Run affected regression tests and required repository checks. For frontend changes, run `pnpm lint:design`, `pnpm lint`, and `pnpm typecheck`. For backend changes, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e`.
 3. Review the diff in both directions. Map each behavior change to an AC and each AC to evidence on the current revision.
 4. If a check fails, identify the cause, fix it within scope, and rerun affected checks. Change an expected result only when the governing rule supports it. Revisit dependent criteria when that rule changes.
 
 When handing off work, include the spec reference, assigned ACs, permitted scope, decisions, evidence, and open questions. The coordinating agent verifies behavior across component boundaries.
 
-## 5. Report the outcome
+## 8. Report the outcome
+
+For each changed behavior, include the AC ID, check or command, observed failure before the change, and result after it. For a pure refactor, report both passing runs. Identify any exception and the evidence available.
 
 Use one status per AC. Group criteria that share evidence.
 
@@ -60,5 +81,7 @@ For [UC-08, flow 6b](srs/schoolcoin-srs-v1.1.md#uc-08-charge-an-order-at-the-pos
 - **US-POS-04-AC7** — Capture both requests from the [POS](<../apps/pos/src/app/(app)/page.tsx>). Verify both carry K.
 - **US-POS-04-AC6** — Verify same-key requests return one order ID and leave 70 credits, including concurrent retries.
 - **US-POS-04-AC1** — Verify one PURCHASE transaction with entries of -30 and +30 credits under [ADR 0006](adr/0006-double-entry-ledger.md).
+
+For example, if the POS generates a new key on retry, first run AC7 and observe K followed by a different key. Fix key reuse and rerun AC7 to observe K twice. Keep that assertion passing while refactoring. Run AC6 and AC1 separately to verify the server effects.
 
 The [existing service test](../apps/api/test/pos.e2e-spec.ts) supplies K directly and checks the order ID and balance. A passing run supports US-POS-04-AC6. US-POS-04-AC7 remains UNVERIFIED until the outgoing requests are checked, and the two ledger entries of US-POS-04-AC1 until they are read.
