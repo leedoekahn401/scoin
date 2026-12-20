@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, seedTime, test, type Page } from './fixtures';
 
 import { DEMO_PASSWORD, signIn, signInParent } from './helpers';
 
@@ -396,11 +396,11 @@ test('transactions are grouped by day, newest first (US-PAR-02-AC5)', async ({ p
     const times = (await day.getByRole('listitem').allInnerTexts()).map((row) =>
       row.match(/(\d{2}):(\d{2})/)!,
     );
-    const year = new Date().getFullYear();
+    const year = seedTime.getUTCFullYear();
     for (const [, hour, minute] of times) {
-      const at = new Date(year, month - 1, date, Number(hour), Number(minute));
+      const at = new Date(Date.UTC(year, month - 1, date, Number(hour) - 7, Number(minute)));
       // Headings carry no year: a date that is still ahead belongs to last year.
-      if (at.getTime() > Date.now() + 2 * 86_400_000) at.setFullYear(year - 1);
+      if (at.getTime() > seedTime.getTime()) at.setUTCFullYear(year - 1);
       shown.push(at.getTime());
     }
   }
