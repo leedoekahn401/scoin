@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './fixtures';
 
-import { DEMO_PASSWORD, pinClockAfterLunch, readQr, signIn, signInAdmin } from './helpers';
+import { DEMO_PASSWORD, readQr, signIn, signInAdmin } from './helpers';
 
 /** Picks a student in the shared search-as-you-type picker. */
 async function pickStudent(scope: Page | Locator, query: string, fullName: string) {
@@ -589,7 +589,6 @@ test('manager maintains the menu (US-MGR-01-AC1, US-AUTH-01-AC5)', async ({ page
 test('manager filters today orders and voids one with a reason (US-MGR-03-AC1, US-MGR-03-AC3)', async ({
   page,
 }) => {
-  await pinClockAfterLunch(page);
   await signInAdmin(page, 'quanly@schoolcoin.vn');
   await page.getByRole('link', { name: 'Đơn hàng hôm nay' }).click();
   await expect(page.getByRole('heading', { name: 'Đơn hàng hôm nay' })).toBeVisible();

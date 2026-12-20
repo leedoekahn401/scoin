@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 /** Taps a demo card on the idle screen and enters the PIN on the pad. */
 async function scanAndUnlock(page: Page, student: string, pin = '1234') {
@@ -48,7 +48,6 @@ test('kiosk shows the balance and recent transactions, then signs out (US-KIO-01
 test('kiosk signs the student out after 30 seconds without input (US-KIO-05-AC1)', async ({
   page,
 }) => {
-  await page.clock.install();
   await scanAndUnlock(page, 'Nguyễn Minh Anh');
   await expect(page.getByText('Số dư của bạn')).toBeVisible();
 

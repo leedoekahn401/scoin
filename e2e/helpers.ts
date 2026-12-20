@@ -42,18 +42,6 @@ export async function signInCashier(page: Page, username = 'thungan1') {
   await expect(page.getByRole('button', { name: /Bánh mì/ })).toBeVisible();
 }
 
-/**
- * Pins the browser clock to 13:00 Vietnam time today. The demo seed only holds orders that
- * have "already happened", so screens about today's orders are empty early in the morning;
- * call this before the first navigation in tests that read those orders.
- */
-export async function pinClockAfterLunch(page: Page) {
-  const vnDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
-    new Date(),
-  );
-  await page.clock.setFixedTime(new Date(`${vnDate}T13:00:00+07:00`));
-}
-
 /** The QR code of a text, as rows of dark (true) and light cells. */
 export function qrMatrix(text: string): boolean[][] {
   const matrix = QRCodeEncoder.encode(text, QRCodeDecoderErrorCorrectionLevel.M).getMatrix();

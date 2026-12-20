@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './fixtures';
 
-import { pinClockAfterLunch, qrMatrix, signIn, signInCashier } from './helpers';
+import { qrMatrix, signIn, signInCashier } from './helpers';
 
 /** Picks a seeded card from the demo list, the stand-in for a physical scan. */
 async function pickDemoCard(page: Page, label: string) {
@@ -183,7 +183,6 @@ test('cashier builds a cart, changes quantities and switches student (US-POS-01-
 test('cashier reviews today orders, searches them and ends the shift (US-AUTH-01-AC7)', async ({
   page,
 }) => {
-  await pinClockAfterLunch(page);
   await signInCashier(page, 'thungan2');
   await page.getByRole('link', { name: 'Đơn hôm nay' }).click();
 
