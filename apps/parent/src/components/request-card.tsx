@@ -8,15 +8,18 @@ import {
   Money,
   Panel,
   REQUEST_STATUS,
+  formatCreditsWithVnd,
   formatRelative,
 } from '@schoolcoin/ui';
 
 export function RequestCard({
   request,
+  balanceCredits,
   onApprove,
   onDecline,
 }: {
   request: CreditRequest;
+  balanceCredits?: number;
   onApprove: (request: CreditRequest) => void;
   onDecline: (request: CreditRequest) => void;
 }) {
@@ -46,6 +49,13 @@ export function RequestCard({
         </div>
 
         <Money credits={request.amountCredits} size="lg" />
+
+        {request.status === 'PENDING' && balanceCredits !== undefined && (
+          <p className="tabular text-[0.8125rem] text-ink-muted">
+            Số dư hiện tại:{' '}
+            <span className="font-medium text-ink-fg">{formatCreditsWithVnd(balanceCredits)}</span>
+          </p>
+        )}
 
         {request.note && <p className="text-sm italic text-ink-muted">“{request.note}”</p>}
 

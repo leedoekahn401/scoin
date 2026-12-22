@@ -287,6 +287,90 @@ describe('Admin menu routes (FR-MENU-01..03, BR-13)', () => {
         }),
       );
     });
+
+    it('saves a new category and item with name, category, price, image and availability and lists them (US-MGR-01-AC1)', async () => {
+      const savedCategory = { ...categoryRow, name: 'Tráng miệng', sortOrder: 2 };
+      const savedItem = {
+        ...itemRow,
+        categoryId: savedCategory.id,
+        name: 'Sữa chua',
+        priceCredits: 15,
+        imageUrl: 'https://cdn.schoolcoin.local/yogurt.jpg',
+        available: false,
+      };
+      jest.spyOn(prisma.menuCategory, 'aggregate').mockResolvedValueOnce({
+        _max: { sortOrder: 1 },
+      } as never);
+      jest.spyOn(prisma.menuCategory, 'create').mockResolvedValueOnce(savedCategory as never);
+      jest.spyOn(prisma.menuCategory, 'findUnique').mockResolvedValueOnce(savedCategory as never);
+      const createItemSpy = jest
+        .spyOn(prisma.menuItem, 'create')
+        .mockResolvedValueOnce(savedItem as never);
+      jest
+        .spyOn(prisma.menuCategory, 'findMany')
+        .mockResolvedValueOnce([{ ...savedCategory, items: [savedItem] }] as never);
+
+      const catRes = await request(app)
+        .post('/api/v1/admin/menu/categories')
+        .set(managerAuth)
+        .send({ name: 'Tráng miệng' })
+        .expect(201);
+      expect(catRes.body).toMatchObject({ id: savedCategory.id, name: 'Tráng miệng' });
+
+      const itemRes = await request(app)
+        .post('/api/v1/admin/menu/items')
+        .set(managerAuth)
+        .send({
+          categoryId: savedCategory.id,
+          name: 'Sữa chua',
+          priceCredits: 15,
+          imageUrl: 'https://cdn.schoolcoin.local/yogurt.jpg',
+          available: false,
+        })
+        .expect(201);
+      expect(createItemSpy).toHaveBeenCalledWith({
+        data: {
+          categoryId: savedCategory.id,
+          name: 'Sữa chua',
+          priceCredits: 15,
+          imageUrl: 'https://cdn.schoolcoin.local/yogurt.jpg',
+          available: false,
+        },
+      });
+      expect(itemRes.body).toMatchObject({
+        id: savedItem.id,
+        categoryId: savedCategory.id,
+        name: 'Sữa chua',
+        priceCredits: 15,
+        imageUrl: 'https://cdn.schoolcoin.local/yogurt.jpg',
+        available: false,
+      });
+
+      const listRes = await request(app)
+        .get('/api/v1/admin/menu/categories')
+        .set(managerAuth)
+        .expect(200);
+      expect(listRes.body).toEqual([
+        {
+          id: savedCategory.id,
+          name: 'Tráng miệng',
+          sortOrder: 2,
+          archived: false,
+          items: [
+            {
+              id: savedItem.id,
+              categoryId: savedCategory.id,
+              name: 'Sữa chua',
+              priceCredits: 15,
+              imageUrl: 'https://cdn.schoolcoin.local/yogurt.jpg',
+              available: false,
+              soldOutDate: null,
+              archived: false,
+            },
+          ],
+        },
+      ]);
+    });
   });
 
   describe('update menu item price, category, availability, or archive flag', () => {

@@ -47,10 +47,19 @@ export default function RequestsPage() {
     queryFn: () =>
       api.parent.listRequests(filter === 'pending' ? { status: 'PENDING' } : undefined),
   });
+  const children = useQuery({
+    queryKey: queryKeys.children,
+    queryFn: () => api.parent.listChildren(),
+  });
   const settings = useQuery({
     queryKey: queryKeys.publicSettings,
     queryFn: () => api.publicSettings(),
   });
+
+  const balanceByStudent = new Map(
+    (children.data ?? []).map((child) => [child.studentId, child.balanceCredits]),
+  );
+  const loadError = requests.error ?? children.error;
 
   function handleClosed(err: unknown): boolean {
     if (!isApiError(err, 'REQUEST_CLOSED')) return false;
@@ -117,14 +126,23 @@ export default function RequestsPage() {
           size="lg"
         />
 
-        {requests.isPending ? (
+        {requests.isPending || children.isPending ? (
           <LoadingBlock className="min-h-64" />
-        ) : requests.error ? (
+        ) : loadError ? (
           <Notice
             tone="danger"
-            action={<Button onClick={() => void requests.refetch()}>Thử lại</Button>}
+            action={
+              <Button
+                onClick={() => {
+                  void requests.refetch();
+                  void children.refetch();
+                }}
+              >
+                Thử lại
+              </Button>
+            }
           >
-            {errorMessage(requests.error)}
+            {errorMessage(loadError)}
           </Notice>
         ) : !requests.data || requests.data.length === 0 ? (
           <EmptyState
@@ -140,6 +158,7 @@ export default function RequestsPage() {
               <RequestCard
                 key={request.id}
                 request={request}
+                balanceCredits={balanceByStudent.get(request.studentId)}
                 onApprove={(next) => {
                   setAmount(next.amountCredits);
                   setApproving(next);

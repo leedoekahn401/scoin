@@ -504,6 +504,49 @@ describe('Admin students & PIN routes (FR-ADM-01, FR-ADM-03, FR-WAL-01, BR-14)',
         .expect(409);
       expect(conflictRes.body.error.code).toBe('STUDENT_CODE_TAKEN');
     });
+
+    it('saves edited student name, class and photo URL (US-ADM-01-AC5)', async () => {
+      jest.spyOn(prisma.student, 'findUnique').mockResolvedValueOnce({
+        ...studentRow,
+        wallet: { balanceCredits: 50 },
+      } as never);
+      const updatedRow = {
+        ...studentRow,
+        fullName: 'Nguyễn Minh An',
+        className: '7A2',
+        photoUrl: 'https://cdn.schoolcoin.local/minh-an.jpg',
+      };
+      const updateSpy = jest
+        .spyOn(prisma.student, 'update')
+        .mockResolvedValueOnce(updatedRow as never);
+
+      const res = await request(app)
+        .patch(`/api/v1/admin/students/${studentRow.id}`)
+        .set(adminAuth)
+        .send({
+          fullName: '  Nguyễn Minh An  ',
+          className: ' 7A2 ',
+          photoUrl: 'https://cdn.schoolcoin.local/minh-an.jpg',
+        })
+        .expect(200);
+
+      expect(updateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: studentRow.id },
+          data: {
+            fullName: 'Nguyễn Minh An',
+            className: '7A2',
+            photoUrl: 'https://cdn.schoolcoin.local/minh-an.jpg',
+          },
+        }),
+      );
+      expect(res.body).toMatchObject({
+        id: studentRow.id,
+        fullName: 'Nguyễn Minh An',
+        className: '7A2',
+        photoUrl: 'https://cdn.schoolcoin.local/minh-an.jpg',
+      });
+    });
   });
 
   describe('set or reset 4-digit PIN with Argon2id hashing and lockout clearing (FR-ADM-03)', () => {

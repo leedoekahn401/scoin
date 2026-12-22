@@ -185,6 +185,20 @@ test('parent sees how to pay and reopens the same pending top-up (US-PAR-03-AC4,
   await expect(page.getByText('Chờ thanh toán')).toBeVisible();
 });
 
+test('pending request shows the amount, note and current balance (US-PAR-05-AC1)', async ({
+  page,
+}) => {
+  await signInParent(page);
+  await page.goto('/requests');
+  await expect(page.getByRole('heading', { name: 'Yêu cầu xin xu' })).toBeVisible();
+
+  await expect(page.getByText('Nguyễn Gia Bảo')).toBeVisible();
+  await expect(page.getByText('100xu')).toBeVisible();
+  await expect(page.getByText('100.000 ₫')).toBeVisible();
+  await expect(page.getByText('“Con muốn mua thêm sữa buổi sáng ạ”')).toBeVisible();
+  await expect(page.getByText('Số dư hiện tại: 123 xu (123.000 ₫)')).toBeVisible();
+});
+
 test('parent approves a coin request with a different amount (US-PAR-05-AC2, US-PAR-05-AC3)', async ({
   page,
 }) => {

@@ -186,7 +186,7 @@ stay in control of what they get.
 
 `M` · Sprint 2 · FR-REQ-02, FR-REQ-03 · UC-06 · Parent `/requests`
 
-- **US-PAR-05-AC1** Given a pending request, when I open it, then I see the amount, my child's note and the current balance. _(No test: not built, the request card does not show the balance.)_
+- **US-PAR-05-AC1** Given a pending request, when I open it, then I see the amount, my child's note and the current balance.
 - **US-PAR-05-AC2** Given a pending request, when I approve it, with the requested amount or another one, then it becomes approved and a pending top-up for the amount I chose starts.
 - **US-PAR-05-AC3** Given I approved a request, when its top-up is paid, then the request becomes paid.
 - **US-PAR-05-AC4** Given I approve with an amount outside the allowed range, when I submit, then it is refused, no top-up starts and the request stays pending for both parents.
