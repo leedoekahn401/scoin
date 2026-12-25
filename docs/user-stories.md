@@ -178,6 +178,9 @@ don't have to send cash to school.
 
 - **US-PAR-04-AC1** Given I have top-ups, when I open the list, then they are newest first, each with its amount and status: pending, paid, expired or cancelled.
 - **US-PAR-04-AC2** Given another family's child, when I open the list, then their top-ups are not in it.
+- **US-PAR-04-AC3** Given a paid top-up, when I choose to top up again from the list, then the top-up screen opens with the same child and amount already chosen, and no top-up is created until I confirm.
+- **US-PAR-04-AC4** Given a paid top-up whose amount is outside the range allowed now, when I top up again, then the amount and the allowed range are shown and I cannot confirm until I choose an amount inside it.
+- **US-PAR-04-AC5** Given a top-up that is pending, expired or cancelled, when I open the list, then it cannot be repeated: a pending one is resumed, and a late transfer for an expired one is still credited (BR-08), so repeating it could make me pay twice.
 
 ### US-PAR-05 Answer my child's credit request
 
