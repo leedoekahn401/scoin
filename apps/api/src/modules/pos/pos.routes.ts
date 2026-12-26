@@ -45,7 +45,7 @@ route(posRouter, {
   tag,
   roles: PERMISSIONS.POS_CHARGE,
   body: createOrderSchema,
-  handler: (req) => posService.charge(currentUser(req).id, req.body),
+  handler: (req) => posService.charge(currentUser(req).id, req.body, req.ip),
 });
 
 /** Today's orders: own for a cashier, all for a manager or admin. */

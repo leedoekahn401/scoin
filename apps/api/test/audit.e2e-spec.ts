@@ -266,4 +266,52 @@ describe('Audit trail of staff actions', () => {
       after: { status: 'VOIDED', voidReason: 'Nhầm món', voidedById: adminId },
     });
   });
+
+  it('records a POS sale once, even when it is retried, and nothing when it is declined (US-ADM-08-AC1)', async () => {
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: 'cashier1', password: DEMO_PASSWORD })
+      .expect(200);
+    const item = await prisma.menuItem.findFirstOrThrow({
+      where: { available: true, archived: false, soldOutDate: null, category: { archived: false } },
+      orderBy: { priceCredits: 'asc' },
+    });
+    const student = await call('post', 'students', {
+      studentCode: `A${randomInt(1e8)}`,
+      fullName: 'Học sinh mua hàng',
+      className: '6A',
+    });
+    const card = await call('post', `students/${student.body.id}/cards`);
+    await call('post', 'topups/cash', {
+      studentId: student.body.id,
+      amountCredits: item.priceCredits, // enough for one sale only
+    });
+    const last = await prisma.auditLog.findFirstOrThrow({ orderBy: { id: 'desc' } });
+    const charge = (idempotencyKey: string) =>
+      request(app)
+        .post('/api/v1/pos/orders')
+        .set('Authorization', `Bearer ${login.body.accessToken}`)
+        .send({
+          cardCode: card.body.code,
+          items: [{ menuItemId: item.id, quantity: 1 }],
+          idempotencyKey,
+        });
+
+    const key = randomUUID();
+    const [first] = await Promise.all([charge(key).expect(201), charge(key).expect(201)]);
+    await charge(key).expect(201);
+    await charge(randomUUID()).expect(422);
+
+    const entries = await prisma.auditLog.findMany({ where: { id: { gt: last.id } } });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      action: 'order.charge',
+      entity: 'Order',
+      entityId: first.body.order.id,
+      actorId: login.body.user.id,
+      before: null,
+      after: first.body.order,
+      ip: expect.any(String),
+    });
+  });
 });

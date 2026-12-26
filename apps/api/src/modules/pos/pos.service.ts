@@ -94,8 +94,8 @@ export class PosService {
     };
   }
 
-  /** FR-POS-05/06, B5: charge a cart to the student's wallet, at most once per idempotencyKey. */
-  async charge(cashierId: string, dto: CreateOrderDto): Promise<CreateOrderResult> {
+  /** FR-POS-05/06, FR-AUD-01, B5: charge a cart to the student's wallet, at most once per idempotencyKey. */
+  async charge(cashierId: string, dto: CreateOrderDto, ip?: string): Promise<CreateOrderResult> {
     const existing = await this.prisma.order.findUnique({
       where: { idempotencyKey: dto.idempotencyKey },
       include: orderInclude,
@@ -145,6 +145,17 @@ export class PosService {
           refType: 'ORDER',
           refId: order.id,
           actorId: cashierId,
+        });
+        // Here, not on the route: the sale and its entry commit together, and a retry adds none.
+        await tx.auditLog.create({
+          data: {
+            action: 'order.charge',
+            entity: 'Order',
+            entityId: order.id,
+            actorId: cashierId,
+            after: toOrder(order) as unknown as Prisma.InputJsonValue,
+            ip,
+          },
         });
         return {
           order,

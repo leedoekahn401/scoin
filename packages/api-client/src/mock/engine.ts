@@ -1133,6 +1133,7 @@ export class MockEngine {
     };
     this.db.orders.push(order);
     const entry = this.post(student.id, LedgerType.PURCHASE, -total, 'ORDER', orderId, cashier.id);
+    this.audit(cashier, 'order.charge', 'Order', orderId, null, { ...order }, ctx);
 
     // B5 step 8 / FR-NOT-02: alert once when crossing below the threshold.
     const threshold = student.lowBalanceThreshold;

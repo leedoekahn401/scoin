@@ -16,4 +16,4 @@ Bank transfers are simulated (SRS C-02) with the apps' demo tools, so do not set
 6. **Parent** — notification → approve → pay → the kiosk shows the new balance.
 7. **Accountant** — sign in as `accountant@schoolcoin.local`; simulate a transfer with no code →
    it appears under unmatched payments → assign it to a student.
-8. **Admin** — reports and the audit log showing every action above.
+8. **Admin** — reports and the audit log showing every staff action above.
