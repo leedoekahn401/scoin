@@ -140,7 +140,7 @@ flowchart LR
 | UC-05 | Set daily limit and low-balance threshold             | Parent                                       |
 | UC-06 | Answer a credit request                               | Parent                                       |
 | UC-07 | Lock a lost card                                      | Parent, council admin                        |
-| UC-08 | Charge an order at the POS                            | Cashier                                      |
+| UC-08 | Charge an order at the POS                            | Cashier, cafeteria manager                   |
 | UC-09 | Void an order                                         | Cashier, cafeteria manager                   |
 | UC-10 | Check balance at the kiosk                            | Student                                      |
 | UC-11 | Ask a parent for credits                              | Student                                      |
@@ -169,39 +169,44 @@ flowchart LR
   Accountant((Accountant))
   Admin((Council admin))
   SePay((SePay))
+  Scheduler((Scheduler))
   subgraph SchoolCoin
-    UC03[UC-03 View balance and transactions]
-    UC04[UC-04 Top up via VietQR]
-    UC05[UC-05 Set controls]
-    UC06[UC-06 Answer credit request]
-    UC07[UC-07 Lock lost card]
-    UC08[UC-08 Charge order]
-    UC09[UC-09 Void order]
-    UC10[UC-10 Check balance at kiosk]
-    UC11[UC-11 Ask parent for credits]
-    UC12[UC-12 Manage menu]
-    UC13[UC-13 Manage cashiers]
-    UC14[UC-14 Cash top-up]
-    UC15[UC-15 Resolve unmatched payment]
-    UC16[UC-16 Record refund]
-    UC17[UC-17 View reports]
-    UC18[UC-18 Manage students and cards]
-    UC19[UC-19 Manage staff and roles]
-    UC22[UC-22 Audit log]
-    UC23[UC-23 Receive transfer notification]
+    UC02([UC-02 Sign in and manage password])
+    UC03([UC-03 View balance and transactions])
+    UC04([UC-04 Top up via VietQR])
+    UC05([UC-05 Set controls])
+    UC06([UC-06 Answer credit request])
+    UC07([UC-07 Lock lost card])
+    UC08([UC-08 Charge order])
+    UC09([UC-09 Void order])
+    UC10([UC-10 Check balance at kiosk])
+    UC11([UC-11 Ask parent for credits])
+    UC12([UC-12 Manage menu])
+    UC13([UC-13 Manage cashiers])
+    UC14([UC-14 Cash top-up])
+    UC15([UC-15 Resolve unmatched payment])
+    UC16([UC-16 Record refund])
+    UC17([UC-17 View reports])
+    UC18([UC-18 Manage students and cards])
+    UC19([UC-19 Manage staff and roles])
+    UC20([UC-20 Create and link parent accounts])
+    UC21([UC-21 Change settings])
+    UC22([UC-22 View audit log])
+    UC23([UC-23 Receive transfer notification])
+    UC24([UC-24 Expire stale top-ups and requests])
   end
-  Parent --- UC03 & UC04 & UC05 & UC06 & UC07
+  Parent --- UC02 & UC03 & UC04 & UC05 & UC06 & UC07
   Student --- UC10 & UC11
-  Cashier --- UC08 & UC09
-  Manager --- UC12 & UC13 & UC09 & UC17
-  Accountant --- UC14 & UC15 & UC16 & UC17
-  Admin --- UC18 & UC19 & UC22 & UC07 & UC17
-  SePay --- UC23
-  UC06 -. includes .-> UC04
-  UC23 -. completes .-> UC04
+  Cashier --- UC02 & UC08 & UC09
+  Manager --- UC02 & UC08 & UC09 & UC12 & UC13 & UC17
+  Accountant --- UC02 & UC14 & UC15 & UC16 & UC17
+  Admin --- UC02 & UC07 & UC17 & UC18 & UC19 & UC20 & UC21 & UC22
+  SePay --- UC04 & UC23
+  Scheduler --- UC24
+  UC04 -. "«extend»" .-> UC06
 ```
 
-The council admin can do everything the accountant and cafeteria manager can; those links are left out of the diagram for readability.
+The council admin can also do everything the accountant and cafeteria manager can, except charge orders at the POS (UC-08, see 4.12); the links not already drawn are left out for readability.
 
 ### 3.3 Detailed use cases
 
@@ -226,7 +231,7 @@ The council admin can do everything the accountant and cafeteria manager can; th
 
 #### UC-08 Charge an order at the POS
 
-- **Primary actor:** Cashier.
+- **Primary actor:** Cashier (or cafeteria manager; "cashier" below means either).
 - **Preconditions:** the cashier is signed in on the POS; the menu is loaded.
 - **Main flow:**
   1. The cashier taps menu items; the cart shows quantities and the total in credits.

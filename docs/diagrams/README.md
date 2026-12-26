@@ -5,6 +5,7 @@ to render; export PNGs next to them for the printed report.
 | ----------------------------- | --------------------------------------------------------------- |
 | `01-context.mmd`              | 2.1 Product perspective                                         |
 | `02-use-cases.mmd`            | 3.2 Use case diagram                                            |
+| `02-use-cases.puml`, `.png`   | 3.2 again, in standard UML notation (PlantUML) for the report   |
 | `03-seq-topup-sepay.mmd`      | 7.1 Top-up via SePay (UC-04, UC-23)                             |
 | `04-seq-charge-order.mmd`     | 7.2 Charge an order (UC-08)                                     |
 | `05-state-topup.mmd`          | 7.3 Top-up states                                               |

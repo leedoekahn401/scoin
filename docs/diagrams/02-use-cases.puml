@@ -1,0 +1,81 @@
+@startuml
+' Same model as 02-use-cases.mmd, in standard UML notation. Change both together.
+!pragma layout smetana
+left to right direction
+skinparam dpi 200
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+actor Parent
+actor Student
+actor Cashier
+actor "Cafeteria manager" as Manager
+actor Accountant
+actor "Council admin" as Admin
+actor SePay <<external>>
+actor Scheduler <<internal>>
+
+rectangle SchoolCoin {
+  usecase "UC-02 Sign in and\nmanage password" as UC02
+  usecase "UC-03 View balance\nand transactions" as UC03
+  usecase "UC-04 Top up via VietQR" as UC04
+  usecase "UC-05 Set controls" as UC05
+  usecase "UC-06 Answer credit request" as UC06
+  usecase "UC-07 Lock lost card" as UC07
+  usecase "UC-08 Charge order" as UC08
+  usecase "UC-09 Void order" as UC09
+  usecase "UC-10 Check balance at kiosk" as UC10
+  usecase "UC-11 Ask parent for credits" as UC11
+  usecase "UC-12 Manage menu" as UC12
+  usecase "UC-13 Manage cashiers" as UC13
+  usecase "UC-14 Cash top-up" as UC14
+  usecase "UC-15 Resolve\nunmatched payment" as UC15
+  usecase "UC-16 Record refund" as UC16
+  usecase "UC-17 View reports" as UC17
+  usecase "UC-18 Manage students\nand cards" as UC18
+  usecase "UC-19 Manage staff and roles" as UC19
+  usecase "UC-20 Create and link\nparent accounts" as UC20
+  usecase "UC-21 Change settings" as UC21
+  usecase "UC-22 View audit log" as UC22
+  usecase "UC-23 Receive transfer\nnotification" as UC23
+  usecase "UC-24 Expire stale top-ups\nand requests" as UC24
+}
+
+Student -- UC10
+Student -- UC11
+Parent -- UC02
+Parent -- UC03
+Parent -- UC04
+Parent -- UC05
+Parent -- UC06
+Parent -- UC07
+Cashier -- UC02
+Cashier -- UC08
+Cashier -- UC09
+Manager -- UC02
+Manager -- UC08
+Manager -- UC09
+Manager -- UC12
+Manager -- UC13
+Manager -- UC17
+SePay -- UC04
+SePay -- UC23
+
+UC02 -- Accountant
+UC14 -- Accountant
+UC15 -- Accountant
+UC16 -- Accountant
+UC17 -- Accountant
+UC02 -- Admin
+UC07 -- Admin
+UC17 -- Admin
+UC18 -- Admin
+UC19 -- Admin
+UC20 -- Admin
+UC21 -- Admin
+UC22 -- Admin
+UC24 -- Scheduler
+
+' Leading spaces keep the label off the arrow.
+UC06 <. UC04 : "                        <<extend>>"
+@enduml
