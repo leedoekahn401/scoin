@@ -16,6 +16,7 @@ const ACTION_LABELS: Record<string, string> = {
   'menu.item_create': 'Tạo món mới',
   'menu.item_update': 'Sửa món',
   'menu.price_change': 'Đổi giá món',
+  'order.charge': 'Tính tiền đơn hàng',
   'order.void': 'Hủy đơn hàng',
   'parent.create': 'Tạo tài khoản phụ huynh',
   'pin.reset': 'Đặt lại mã PIN',

@@ -1011,7 +1011,7 @@ The plan runs over weeks 9–16 of the semester: a preparation week, three 2-wee
 5. Kiosk: scan + PIN → balance and purchases → ask for 50 credits.
 6. Parent: notification → approve → pay → the kiosk shows the new balance.
 7. Accountant: simulate a transfer with no code → it appears under unmatched payments → assign it to a student.
-8. Admin: reports and the audit log showing every action above.
+8. Admin: reports and the audit log showing every staff action above.
 
 ## B14. Decisions made while writing this spec
 

@@ -36,7 +36,9 @@ function setup({
     cashier: { fullName: 'Thu ngân' },
     items: [],
   }));
+  const writeAudit = jest.fn().mockResolvedValue({});
   const db = {
+    auditLog: { create: writeAudit },
     order: { findUnique: jest.fn().mockResolvedValue(null), create: createOrder },
     card: {
       findUnique: jest.fn().mockResolvedValue({ id: 'card-1', status: 'ACTIVE', student }),
@@ -69,17 +71,22 @@ function setup({
     { checkLowBalance } as unknown as NotificationsService,
   );
   const charge = (pin?: string, quantity = 1) =>
-    pos.charge('cashier-1', {
-      cardCode: 'CARD',
-      items: [{ menuItemId: 'item-1', quantity }],
-      idempotencyKey: 'key-1',
-      pin,
-    });
+    pos.charge(
+      'cashier-1',
+      {
+        cardCode: 'CARD',
+        items: [{ menuItemId: 'item-1', quantity }],
+        idempotencyKey: 'key-1',
+        pin,
+      },
+      '10.0.0.1',
+    );
   const expectNothingCharged = () => {
     expect(createOrder).not.toHaveBeenCalled();
     expect(debit).not.toHaveBeenCalled();
+    expect(writeAudit).not.toHaveBeenCalled();
   };
-  return { charge, createOrder, debit, checkLowBalance, expectNothingCharged };
+  return { charge, createOrder, debit, writeAudit, checkLowBalance, expectNothingCharged };
 }
 
 describe('PosService.charge', () => {
@@ -155,6 +162,22 @@ describe('PosService.charge', () => {
       const { charge, expectNothingCharged } = setup({ price: 51 });
       await expect(charge('0000')).rejects.toMatchObject({ code: 'PIN_INVALID' });
       expectNothingCharged();
+    });
+  });
+
+  it('writes who sold what, and from which IP, to the audit log (US-ADM-08-AC1)', async () => {
+    const { charge, writeAudit } = setup({ price: 10 });
+    const { order } = await charge();
+    expect(writeAudit).toHaveBeenCalledTimes(1);
+    expect(writeAudit).toHaveBeenCalledWith({
+      data: {
+        action: 'order.charge',
+        entity: 'Order',
+        entityId: 'order-1',
+        actorId: 'cashier-1',
+        after: order,
+        ip: '10.0.0.1',
+      },
     });
   });
 
