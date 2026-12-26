@@ -12,7 +12,7 @@ Keep the working notes in the current task unless the change calls for a persist
 
 ## 2. Establish expected behavior before editing
 
-Find the relevant rule or use case in [SRS v1.1](srs/schoolcoin-srs-v1.1.md). Consult [user stories](user-stories.md) for scenarios and [ADRs](adr/) for technical decisions. Inspect the affected entry point, contracts, implementation, and tests. Keep observed behavior distinct from required behavior.
+Find the relevant rule or use case in [SRS v1.2](srs/schoolcoin-srs-v1.2.md). Consult [user stories](user-stories.md) for scenarios and [ADRs](adr/) for technical decisions. Inspect the affected entry point, contracts, implementation, and tests. Keep observed behavior distinct from required behavior.
 
 - **New or changed behavior** — State who needs the change, why, and which outcomes differ from the current spec. Record the agreed change before implementing it.
 - **Bug fix** — Identify the violated rule and reproduce the failure. Use the same check before and after the fix.
@@ -76,7 +76,7 @@ Report the number of passing criteria, required check results, and remaining ris
 
 ## Example: a lost POS charge response
 
-For [UC-08, flow 6b](srs/schoolcoin-srs-v1.1.md#uc-08-charge-an-order-at-the-pos) and NFR-REL-02, start with 100 credits. Commit a 30-credit charge with key K, drop the response, then retry the same purchase.
+For [UC-08, flow 6b](srs/schoolcoin-srs-v1.2.md#uc-08-charge-an-order-at-the-pos) and NFR-REL-02, start with 100 credits. Commit a 30-credit charge with key K, drop the response, then retry the same purchase.
 
 - **US-POS-04-AC7** — Capture both requests from the [POS](<../apps/pos/src/app/(app)/page.tsx>). Verify both carry K.
 - **US-POS-04-AC6** — Verify same-key requests return one order ID and leave 70 credits, including concurrent retries.

@@ -1,6 +1,8 @@
 # SePay setup (SRS B6)
 
-Development and the course demo use **SePay Test mode** with simulated transfers (C-02).
+Development and the course demo run on the mock payment provider, not on SePay (C-02,
+[ADR 0007](adr/0007-mock-payment-provider.md)). These steps connect the webhook to **SePay Test
+mode**; the app keeps its placeholder QR until a SePay provider replaces the mock.
 
 1. In SePay Test mode, link a test bank account.
 2. Company → General Settings → **Payment Code Structure**: prefix `SC`, followed by 8 digits.

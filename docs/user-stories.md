@@ -1,6 +1,6 @@
 # User stories
 
-The requirements of [SRS v1.1](srs/schoolcoin-srs-v1.1.md) rewritten as user stories, one epic per
+The requirements of [SRS v1.2](srs/schoolcoin-srs-v1.2.md) rewritten as user stories, one epic per
 actor. Each story names the requirements it covers (FR, BR, UC), its priority (**M** must, **S**
 should, **C** could), its sprint from the [backlog](backlog.md) and where it shows up.
 
@@ -722,7 +722,7 @@ BR-02 and BR-04 to BR-14 are covered by the stories that name them.
 
 ## Traceability
 
-Every functional requirement in SRS v1.1 §4 and the story that covers it.
+Every functional requirement in SRS v1.2 §4 and the story that covers it.
 
 | Area | Requirement → story                                                                                                                                    |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
