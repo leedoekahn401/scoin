@@ -18,6 +18,8 @@ Find the relevant rule or use case in [SRS v1.2](srs/schoolcoin-srs-v1.2.md). Co
 - **Bug fix** — Identify the violated rule and reproduce the failure. Use the same check before and after the fix.
 - **Refactor** — Capture current inputs, outputs, and side effects before editing. Use existing tests or add a characterization test where coverage is missing. Keep business rule changes separate.
 
+**Challenge the spec** — Before implementation, look for counterexamples, conflicts between business rules, and undefined outcomes when workflows interact.
+
 If a missing or conflicting rule changes the expected outcome, present one concrete input and the competing outcomes. Ask for the decision and pause only the dependent work. Resolve reversible technical choices using repository conventions.
 
 ## 3. Define acceptance criteria
@@ -34,7 +36,9 @@ Cover relevant boundaries, failure paths, and effects that must never occur. Spe
 
 Read the area-specific guidance linked from [AGENTS.md](../AGENTS.md) before writing tests or production code. Trace each AC from the normal entry point to the component that owns the rule. Identify affected callers, stored data, permissions, and transaction boundaries. Choose a check that would fail if the rule were violated. Inspect existing assertions before adding tests.
 
-For each AC, identify the scenario, test level, and assertions that prove each expected effect. Reuse existing coverage. Choose unit tests for isolated rules, API integration tests for persistence and transactions, and screen tests for user interactions. A rule the server owns needs a test in `apps/api` because `e2e/` uses a mock API. For money movements, consider retries, concurrent requests, rollback, and the resulting balance and ledger entries.
+For each AC, identify the scenario, test level, and assertions that prove each expected effect. Reuse existing coverage. Choose unit tests for isolated rules, API integration tests for persistence and transactions, and screen tests for user interactions. A rule the server owns needs a test in `apps/api` because `e2e/` uses a mock API.
+
+**Money movements** — Test retries, concurrent requests, rollback, and consistency between balances and ledger entries. For each check that does not apply, explain why.
 
 **Database safety** — Before any API e2e run, including a single targeted test, verify that `DATABASE_URL` points to a disposable test database. [Setup](../apps/api/test/setup.ts) resets the database and only checks whether the URL contains `test`.
 
@@ -59,6 +63,8 @@ Improve the structure where useful, rerunning the same checks after each change.
 2. Run affected regression tests and required repository checks. For frontend changes, run `pnpm lint:design`, `pnpm lint`, and `pnpm typecheck`. For backend changes, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e`.
 3. Review the diff in both directions. Map each behavior change to an AC and each AC to evidence on the current revision.
 4. If a check fails, identify the cause, fix it within scope, and rerun affected checks. Change an expected result only when the governing rule supports it. Revisit dependent criteria when that rule changes.
+
+**Independent review** — For changes affecting money, permissions, or data integrity, a person or agent other than the implementer must review the diff and test evidence against the ACs. Record the outcome and resolve blocking findings before marking the work complete.
 
 When handing off work, include the spec reference, assigned ACs, permitted scope, decisions, evidence, and open questions. The coordinating agent verifies behavior across component boundaries.
 
