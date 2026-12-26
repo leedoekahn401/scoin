@@ -20,6 +20,7 @@ import {
   TR,
   Table,
   errorMessage,
+  formatCredits,
   formatWhen,
 } from '@schoolcoin/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -96,7 +97,19 @@ export default function TopUpsPage() {
                         {topUp.studentName}
                       </Link>
                     ) : (
-                      <span className="font-medium">{topUp.studentName}</span>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <span className="font-medium">{topUp.studentName}</span>
+                        {/* Not for expired ones: a late transfer still credits them (BR-08). */}
+                        {topUp.status === 'PAID' && (
+                          <LinkButton
+                            href={`/topup?studentId=${topUp.studentId}&amount=${topUp.amountCredits}`}
+                            size="sm"
+                            aria-label={`Nạp lại ${formatCredits(topUp.amountCredits)} cho ${topUp.studentName}`}
+                          >
+                            Nạp lại
+                          </LinkButton>
+                        )}
+                      </div>
                     )}
                   </TD>
                   <TD muted className="tabular">

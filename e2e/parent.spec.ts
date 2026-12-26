@@ -161,6 +161,100 @@ test('parent resumes a pending top-up, cancels it and sees the history (US-PAR-0
   await expect(page.getByRole('row', { name: /300 xu Đã thanh toán/ })).toBeVisible();
 });
 
+/** The mock API keeps its whole database here; tests read it, or change it and reload. */
+const mockTopUps = (page: Page) =>
+  page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('schoolcoin.mock.db')!).topUps as {
+        studentName: string;
+        amountCredits: number;
+        status: string;
+      }[],
+  );
+
+test('parent repeats a paid top-up with the child and amount already chosen (US-PAR-04-AC3)', async ({
+  page,
+}) => {
+  // The narrowest supported phone (NFR-USE-04): the link must not hide past the table's edge.
+  await page.setViewportSize({ width: 360, height: 1000 });
+  await signInParent(page);
+  await page.goto('/topups');
+  const before = await mockTopUps(page);
+
+  const row = page.getByRole('row', { name: /Nguyễn Minh Anh .* 300 xu Đã thanh toán/ });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole('link')).toHaveText('Nạp lại');
+  await expect(row.getByRole('link')).toBeInViewport({ ratio: 1 });
+  await row.getByRole('link').click();
+  await expect(page.getByRole('radio', { name: /Nguyễn Minh Anh/ })).toBeChecked();
+  await expect(page.getByLabel('Hoặc nhập số khác')).toHaveValue('300');
+  expect(await mockTopUps(page)).toHaveLength(before.length);
+
+  await page.getByRole('button', { name: 'Tạo mã QR' }).click();
+  await expect(page.getByText('Chờ thanh toán')).toBeVisible();
+  const after = await mockTopUps(page);
+  expect(after).toHaveLength(before.length + 1);
+  expect(after.at(-1)).toMatchObject({
+    studentName: 'Nguyễn Minh Anh',
+    amountCredits: 300,
+    status: 'PENDING',
+  });
+});
+
+test('repeating a top-up above the current maximum needs a new amount (US-PAR-04-AC4)', async ({
+  page,
+}) => {
+  await signInParent(page);
+  await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('schoolcoin.mock.db')!);
+    db.settings.topUpMaxCredits = 299;
+    localStorage.setItem('schoolcoin.mock.db', JSON.stringify(db));
+  });
+  await page.goto('/topups');
+  const row = page.getByRole('row', { name: /300 xu Đã thanh toán/ });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole('link')).toHaveText('Nạp lại');
+  await row.getByRole('link').click();
+
+  const amount = page.getByLabel('Hoặc nhập số khác');
+  const confirm = page.getByRole('button', { name: 'Tạo mã QR' });
+  await expect(amount).toHaveValue('300');
+  await expect(page.getByText('Số xu phải từ 10 đến 299.')).toBeVisible();
+  await expect(confirm).toBeDisabled();
+
+  await amount.fill('299');
+  await expect(confirm).toBeEnabled();
+});
+
+test('only paid top-ups can be repeated (US-PAR-04-AC5)', async ({ page }) => {
+  await signInParent(page);
+  // The seed has pending, expired and paid top-ups; turn one paid top-up into a cancelled one.
+  await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('schoolcoin.mock.db')!);
+    db.topUps.find(
+      (t: { studentName: string; status: string }) =>
+        t.studentName === 'Nguyễn Gia Bảo' && t.status === 'PAID',
+    ).status = 'CANCELLED';
+    localStorage.setItem('schoolcoin.mock.db', JSON.stringify(db));
+  });
+  await page.goto('/topups');
+
+  const repeat = page.getByRole('link', { name: /^Nạp lại/ });
+  const paid = page.getByRole('row', { name: /Đã thanh toán/ });
+  await expect(paid.first()).toBeVisible();
+  await expect(paid.filter({ has: repeat })).toHaveCount(await paid.count());
+  for (const status of ['Chờ thanh toán', 'Hết hạn', 'Đã hủy']) {
+    const rows = page.getByRole('row', { name: new RegExp(status) });
+    await expect(rows.first()).toBeVisible();
+    await expect(rows.filter({ has: repeat })).toHaveCount(0);
+  }
+  await page
+    .getByRole('row', { name: /Chờ thanh toán/ })
+    .getByRole('link', { name: 'Nguyễn Gia Bảo' })
+    .click();
+  await expect(page).toHaveURL(/\/topup\/top_pending_demo$/);
+});
+
 test('parent sees how to pay and reopens the same pending top-up (US-PAR-03-AC4, US-PAR-03-AC7)', async ({
   page,
 }) => {

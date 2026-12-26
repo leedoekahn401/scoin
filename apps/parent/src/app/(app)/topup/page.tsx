@@ -40,7 +40,9 @@ function TopUpScreen() {
   const studentIdParam = searchParams.get('studentId');
   const creditRequestId = searchParams.get('requestId') ?? undefined;
   const [selectedId, setSelectedId] = useState(studentIdParam ?? '');
-  const [amount, setAmount] = useState<number | null>(null);
+  const [amount, setAmount] = useState<number | null>(
+    Number.parseInt(searchParams.get('amount') ?? '', 10) || null,
+  );
 
   const children = useQuery({
     queryKey: queryKeys.children,
