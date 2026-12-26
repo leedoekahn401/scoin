@@ -5,6 +5,7 @@ import express, { Router } from 'express';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import swaggerUi from 'swagger-ui-express';
+import { clientIp } from './common/http/client-ip';
 import { errorHandler, notFound } from './common/http/error-handler';
 import { logRequests } from './common/http/logging';
 import { config } from './config';
@@ -36,6 +37,7 @@ import { buildOpenApiDocument } from './openapi';
 export function createApp() {
   const app = express();
 
+  if (config.clientIpHeader) app.use(clientIp(config.clientIpHeader));
   app.use(logRequests);
   app.use(cookieParser());
   app.use(cors({ origin: config.corsOrigins, credentials: true }));

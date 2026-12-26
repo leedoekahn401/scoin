@@ -3,6 +3,7 @@ export default () => ({
   env: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
   corsOrigins: (process.env.CORS_ORIGINS ?? '').split(',').filter(Boolean),
+  clientIpHeader: process.env.CLIENT_IP_HEADER,
   appUrls: {
     parent: process.env.PARENT_APP_URL ?? 'http://localhost:3002',
     admin: process.env.ADMIN_APP_URL ?? 'http://localhost:3004',
