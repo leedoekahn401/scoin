@@ -53,6 +53,7 @@ export const RULES = {
   KIOSK_SESSION_MINUTES: 2,
   /** NFR-SEC-07, requests per minute */
   RATE_LIMIT_LOGIN: 10,
+  /** Refused PIN entries per kiosk; accepted ones do not count. */
   RATE_LIMIT_KIOSK_PIN: 5,
   RATE_LIMIT_WEBHOOK: 60,
 } as const;

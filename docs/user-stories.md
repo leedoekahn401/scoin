@@ -693,7 +693,9 @@ BR-02 and BR-04 to BR-14 are covered by the stories that name them.
 | NFR-SEC-05-AC1 | Given a new card, when its code is generated, then it has at least 64 random bits and is not derived from the student code.                                                                 | test                      |
 | NFR-SEC-06-AC1 | Given a body with a wrong type, when it is sent, then it gets `400`; unknown fields are dropped.                                                                                            | test                      |
 | NFR-SEC-07-AC1 | Given a limit of N per minute, when call N+1 arrives from the same address within the minute, then it gets `429`; the next minute it works again.                                           | test                      |
-| NFR-SEC-07-AC2 | Given the real routes, when they are called too often, then the limits are 10 sign-ins per minute per IP, 5 PIN entries per minute per kiosk and 60 webhooks per minute.                    | manual                    |
+| NFR-SEC-07-AC2 | Given the real routes, when they are called too often, then the limits are 10 sign-ins per minute per IP, 5 refused PIN entries per minute per kiosk and 60 webhooks per minute.            | manual                    |
+| NFR-SEC-07-AC3 | Given students queueing at one kiosk, when more than 5 of them enter the right PIN within a minute, then every one is signed in.                                                            | test                      |
+| NFR-SEC-07-AC4 | Given 5 refused PIN entries at a kiosk within a minute, when the next PIN is entered there, then it gets `429` even if right, and another kiosk on the same address still works.            | test                      |
 
 ### Privacy
 

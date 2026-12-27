@@ -7,11 +7,11 @@ import { kioskService } from '../src/modules/kiosk/kiosk.service';
 import { walletService as wallets } from '../src/modules/wallet/wallet.service';
 import { prisma } from '../src/prisma';
 
-// FR-KIO-01/02/04/05/06 and FR-ADM-06 over HTTP. Sign-in is throttled to 5/min per IP,
-// so this file signs in at most 4 times.
+// FR-KIO-01/02/04/05/06 and FR-ADM-06 over HTTP.
 describe('Kiosk (UC-10)', () => {
   const app = createApp();
   let adminToken: string;
+  let adminId: string;
   let studentId: string;
   let cardCode: string;
 
@@ -27,11 +27,28 @@ describe('Kiosk (UC-10)', () => {
     return res.body as { id: string; name: string; deviceKey: string };
   }
 
-  async function signIn(deviceKey: string, pin = '1234') {
+  async function signIn(deviceKey: string, pin = '1234', card = cardCode) {
     return request(app)
       .post('/api/v1/kiosk/sessions')
       .set('X-Kiosk-Key', deviceKey)
-      .send({ cardCode, pin });
+      .send({ cardCode: card, pin });
+  }
+
+  /** The card of a new student whose PIN is 1234. */
+  async function newCard() {
+    const student = await prisma.student.create({
+      data: {
+        studentCode: `K${randomUUID().slice(0, 8)}`,
+        fullName: 'Học sinh xếp hàng',
+        className: '7B',
+        pinHash: await hashSecret('1234'),
+        wallet: { create: {} },
+      },
+    });
+    const card = await prisma.card.create({
+      data: { studentId: student.id, code: `C${randomUUID()}`, issuedById: adminId },
+    });
+    return card.code;
   }
 
   beforeAll(async () => {
@@ -46,6 +63,7 @@ describe('Kiosk (UC-10)', () => {
         passwordHash: await hashSecret(password),
       },
     });
+    adminId = adminUser.id;
     const login = await request(app)
       .post('/api/v1/auth/login')
       .send({ identifier: email, password })
@@ -173,6 +191,29 @@ describe('Kiosk (UC-10)', () => {
       .set('X-Kiosk-Key', deviceKey)
       .set('X-Kiosk-Session', token);
     expect([after.status, code(after)]).toEqual([401, 'KIOSK_SESSION_EXPIRED']);
+  });
+
+  it('lets a queue of students sign in one after another, however many (NFR-SEC-07-AC3)', async () => {
+    const { deviceKey } = await registerDevice('Busy kiosk');
+    for (let student = 1; student <= 7; student++) {
+      const res = await signIn(deviceKey, '1234', await newCard());
+      expect([student, res.status, code(res)]).toEqual([student, 201, undefined]);
+    }
+  });
+
+  it('stops a kiosk after 5 refused PINs in a minute, but not the kiosk next to it (NFR-SEC-07-AC4)', async () => {
+    const { deviceKey } = await registerDevice('Guessed kiosk');
+    const next = await registerDevice('Kiosk next to it');
+    // A right PIN in between neither uses up a try nor gives one back.
+    for (const pin of ['0000', '0000', '1234', '0000', '0000', '0000']) {
+      const res = await signIn(deviceKey, pin, await newCard());
+      expect(res.status).toBe(pin === '1234' ? 201 : 422);
+    }
+
+    const card = await newCard();
+    const blocked = await signIn(deviceKey, '1234', card);
+    expect([blocked.status, code(blocked)]).toEqual([429, 'RATE_LIMITED']);
+    expect((await signIn(next.deviceKey, '1234', card)).status).toBe(201);
   });
 
   it('shows the last 10 transactions and the requests of the last 7 days (US-KIO-02-AC2, US-KIO-04-AC1)', async () => {

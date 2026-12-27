@@ -2,6 +2,7 @@ import { PERMISSIONS, RULES } from '@schoolcoin/types';
 import { Router } from 'express';
 import { kioskDevice, kioskStudentRoute } from '../../common/http/guards';
 import { idParam } from '../../common/http/request';
+import { rateLimit } from '../../common/http/rate-limit';
 import { route } from '../../common/http/route';
 import { createKioskDeviceSchema, identifyCardSchema, kioskSignInSchema } from './dto/kiosk.dto';
 import { kioskService } from './kiosk.service';
@@ -26,7 +27,8 @@ route(kioskRouter, {
 
 /**
  * {cardCode, pin} → session token; expires 2 minutes after last activity.
- * 422 with CARD_INACTIVE, PIN_NOT_SET, PIN_INVALID or PIN_LOCKED.
+ * 422 with CARD_INACTIVE, PIN_NOT_SET, PIN_INVALID or PIN_LOCKED. Limited per kiosk, not per IP:
+ * all kiosks of the school share one address.
  */
 route(kioskRouter, {
   method: 'post',
@@ -34,9 +36,11 @@ route(kioskRouter, {
   name: 'signIn',
   tag,
   public: true,
-  guards: [kioskDevice],
+  guards: [
+    kioskDevice,
+    rateLimit(RULES.RATE_LIMIT_KIOSK_PIN, { key: (req) => req.kioskDeviceId, failuresOnly: true }),
+  ],
   security: ['kiosk-device'],
-  throttle: RULES.RATE_LIMIT_KIOSK_PIN,
   body: kioskSignInSchema,
   handler: (req) => kioskService.signIn(req.kioskDeviceId!, req.body),
 });
