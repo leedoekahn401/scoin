@@ -112,7 +112,7 @@ Rehearse the 8-minute demo script (SRS B13) on the deployed system, then present
 | POS main screen on mock data                                               | B13 week 9     | FE-2             | W9                                         |
 | SRS v1 submitted                                                           | B13 week 9     | all              | W9                                         |
 | Sign-in screens in all four apps                                           | B13 sprint 1   | FE-1, FE-2, BE-4 | 1                                          |
-| Rate limits: sign-in 10/min/IP, kiosk PIN 5/min/device, webhook 60/min     | NFR-SEC-07     | BE-3             | 1 — `common/http/rate-limit.ts`            |
+| Rate limits: sign-in 10/min/IP, bad kiosk PIN 5/min/device, webhook 60/min | NFR-SEC-07     | BE-3             | 1 — `common/http/rate-limit.ts`            |
 | Wallet service: lock → ledger entry → balance, one transaction             | NFR-REL-01, B5 | BE-1             | 1                                          |
 | Idempotent POS charge                                                      | NFR-REL-02     | BE-2             | 1                                          |
 | Concurrency test: 20 parallel charges                                      | B11            | BE-2             | 1                                          |

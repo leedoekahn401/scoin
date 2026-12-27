@@ -468,7 +468,7 @@ Priority uses MoSCoW: **M** = Must (needed for the demo), **S** = Should, **C** 
 - **NFR-SEC-04** Every endpoint enforces the permission matrix on the server; hiding buttons in the UI is not enough.
 - **NFR-SEC-05** Card codes are random (at least 64 bits of entropy) and unrelated to student codes.
 - **NFR-SEC-06** All input is validated on the server (Zod schemas); database access goes only through the ORM or parameterised queries.
-- **NFR-SEC-07** Rate limits: sign-in 10 per minute per IP; kiosk PIN entry 5 per minute per device; webhook 60 per minute.
+- **NFR-SEC-07** Rate limits: sign-in 10 per minute per IP; kiosk PIN entry 5 refused entries per minute per device (accepted entries do not count); webhook 60 per minute.
 
 ### 6.4 Privacy
 
