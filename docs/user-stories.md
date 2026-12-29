@@ -632,7 +632,7 @@ PINs, users, roles, prices and settings, **so that** I can answer "who did this?
 `S` · Sprint 2 · FR-TOP-09, FR-REQ-04, BR-08, BR-09 · UC-24 · scheduler
 
 - **US-SYS-02-AC1** Given a pending top-up past its expiry time, when the scheduler runs, then it becomes expired and an open top-up screen is told.
-- **US-SYS-02-AC2** Given a pending request older than 7 days, when the scheduler runs, then it becomes expired and can no longer be answered.
+- **US-SYS-02-AC2** Given a pending request, or an approved one whose top-up was never paid, that is older than 7 days, when the scheduler runs, then it becomes expired and can no longer be answered.
 
 ### US-SYS-03 Keep the ledger trustworthy
 

@@ -371,7 +371,7 @@ Priority uses MoSCoW: **M** = Must (needed for the demo), **S** = Should, **C** 
 | FR-REQ-01 | All linked parents are notified when a request is created.                                   | M   |
 | FR-REQ-02 | A parent can approve (leading into a top-up) or decline (optional reason) a pending request. | M   |
 | FR-REQ-03 | Once one parent answers, the request is closed for the other.                                | M   |
-| FR-REQ-04 | Pending requests expire after 7 days.                                                        | S   |
+| FR-REQ-04 | Requests still pending, or approved but not paid, expire 7 days after they were sent.        | S   |
 
 ### 4.9 Parental controls (CTL)
 
@@ -403,7 +403,7 @@ Priority uses MoSCoW: **M** = Must (needed for the demo), **S** = Should, **C** 
 | FR-ADM-06 | A council admin can register and revoke kiosk devices.                                                                                                             | S   |
 | FR-RPT-01 | Sales report: totals by day, item and category for a date range; CSV export.                                                                                       | M   |
 | FR-RPT-02 | Top-up report: totals by method (SePay, cash) and by day; CSV export.                                                                                              | M   |
-| FR-RPT-03 | Outstanding balance report: the total of all wallet balances (credits the school owes students).                                                                   | S   |
+| FR-RPT-03 | Outstanding balance report: the total of all student balances (credits the school owes students).                                                                  | S   |
 | FR-RPT-04 | Reconciliation report: money received through SePay vs credits issued, listing unmatched and ignored payments.                                                     | S   |
 | FR-RPT-05 | Dashboard: today's sales, today's top-ups, unmatched payments waiting, outstanding balance.                                                                        | S   |
 | FR-RFD-01 | An accountant can record a refund of some or all of a balance (method: cash or bank transfer, note). The wallet is debited; the payout happens outside the system. | M   |
@@ -437,7 +437,7 @@ Priority uses MoSCoW: **M** = Must (needed for the demo), **S** = Should, **C** 
 | BR-06 | A transfer of X VND credits ⌊X / 1,000⌋ credits. Any remainder under 1,000 VND is recorded on the transaction and shown to the accountant; an amount different from the requested one flags the top-up for review. |
 | BR-07 | Top-ups are 10–2,000 credits per transaction (configurable).                                                                                                                                                       |
 | BR-08 | A pending top-up expires after 30 minutes, but a matching transfer received later is still credited.                                                                                                               |
-| BR-09 | A student may create at most 3 credit requests per day; pending requests expire after 7 days.                                                                                                                      |
+| BR-09 | A student may create at most 3 credit requests per day; requests still pending, or approved but not paid, expire 7 days after they were sent.                                                                      |
 | BR-10 | Voids are same-day only; after midnight, corrections are accountant adjustments.                                                                                                                                   |
 | BR-11 | 5 wrong PIN attempts lock the PIN for 15 minutes; kiosk and POS share the counter.                                                                                                                                 |
 | BR-12 | A student has at most one active card.                                                                                                                                                                             |
