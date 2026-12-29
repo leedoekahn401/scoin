@@ -12,7 +12,7 @@ Keep the working notes in the current task unless the change calls for a persist
 
 ## 2. Establish expected behavior before editing
 
-Find the relevant rule or use case in [SRS v1.2](srs/schoolcoin-srs-v1.2.md). Consult [user stories](user-stories.md) for scenarios and [ADRs](adr/) for technical decisions. Inspect the affected entry point, contracts, implementation, and tests. Keep observed behavior distinct from required behavior.
+Find the relevant rule or use case in [SRS v1.3](srs/schoolcoin-srs-v1.3.md). Consult [user stories](user-stories.md) for scenarios and [ADRs](adr/) for technical decisions. Inspect the affected entry point, contracts, implementation, and tests. Keep observed behavior distinct from required behavior.
 
 - **New or changed behavior** — State who needs the change, why, and which outcomes differ from the current spec. Record the agreed change before implementing it.
 - **Bug fix** — Identify the violated rule and reproduce the failure. Use the same check before and after the fix.
@@ -82,7 +82,7 @@ Report the number of passing criteria, required check results, and remaining ris
 
 ## Example: a lost POS charge response
 
-For [UC-08, flow 6b](srs/schoolcoin-srs-v1.2.md#uc-08-charge-an-order-at-the-pos) and NFR-REL-02, start with 100 credits. Commit a 30-credit charge with key K, drop the response, then retry the same purchase.
+For [UC-08, flow 6b](srs/schoolcoin-srs-v1.3.md#uc-08-charge-an-order-at-the-pos) and NFR-REL-02, start with 100 credits. Commit a 30-credit charge with key K, drop the response, then retry the same purchase.
 
 - **US-POS-04-AC7** — Capture both requests from the [POS](<../apps/pos/src/app/(app)/page.tsx>). Verify both carry K.
 - **US-POS-04-AC6** — Verify same-key requests return one order ID and leave 70 credits, including concurrent retries.
@@ -90,4 +90,4 @@ For [UC-08, flow 6b](srs/schoolcoin-srs-v1.2.md#uc-08-charge-an-order-at-the-pos
 
 For example, if the POS generates a new key on retry, first run AC7 and observe K followed by a different key. Fix key reuse and rerun AC7 to observe K twice. Keep that assertion passing while refactoring. Run AC6 and AC1 separately to verify the server effects.
 
-The [existing service test](../apps/api/test/pos.e2e-spec.ts) supplies K directly and checks the order ID and balance. A passing run supports US-POS-04-AC6. US-POS-04-AC7 remains UNVERIFIED until the outgoing requests are checked, and the two ledger entries of US-POS-04-AC1 until they are read.
+The [existing service test](../apps/api/test/pos.e2e-spec.ts) supplies K directly and checks the order ID and balance, so a passing run supports US-POS-04-AC6 only. US-POS-04-AC7 needs the [POS screen tests](../e2e/pos.spec.ts), and the two ledger entries of US-POS-04-AC1 the [ledger tests](../apps/api/test/ledger.e2e-spec.ts) that read them.

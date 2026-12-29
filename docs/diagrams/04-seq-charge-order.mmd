@@ -12,8 +12,11 @@ sequenceDiagram
   end
   C->>POS: Charge
   POS->>API: POST /pos/orders {cardCode, items, pin, idempotencyKey}
+  opt total above PIN threshold
+    API->>DB: Check PIN (a wrong one is counted and answered 422 here)
+  end
   API->>DB: BEGIN, SELECT wallet FOR UPDATE
-  API->>API: Check card, PIN, balance, daily limit
+  API->>API: Check card, daily limit, balance
   alt All checks pass
     API->>DB: INSERT order, items, ledger PURCHASE, UPDATE balance, COMMIT
     API-->>POS: 201 Paid, new balance
