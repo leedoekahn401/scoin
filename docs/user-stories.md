@@ -1,6 +1,6 @@
 # User stories
 
-The requirements of [SRS v1.2](srs/schoolcoin-srs-v1.2.md) rewritten as user stories, one epic per
+The requirements of [SRS v1.3](srs/schoolcoin-srs-v1.3.md) rewritten as user stories, one epic per
 actor. Each story names the requirements it covers (FR, BR, UC), its priority (**M** must, **S**
 should, **C** could), its sprint from the [backlog](backlog.md) and where it shows up.
 
@@ -453,11 +453,12 @@ and what they can still spend today, **so that** I know the card belongs to the 
 
 **As an** accountant, **I want** to record cash a parent hands in, **so that** families without banking apps can top up.
 
-`M` · Sprint 1 · FR-TOP-08 · UC-14 · Admin `/money/cash`
+`M` · Sprint 1 · FR-TOP-08, BR-07 · UC-14 · Admin `/money/cash`
 
 - **US-ACC-01-AC1** Given a student, an amount and an optional note, when I record the cash, then the balance rises by that amount and a unique receipt number (`PT` + 8 digits) is shown and can be printed.
 - **US-ACC-01-AC2** Given a recorded cash top-up, when I look at the ledger, then there is one cash top-up entry from the office to the student.
 - **US-ACC-01-AC3** Given an amount of 0, when I submit, then it is refused and nothing is recorded.
+- **US-ACC-01-AC4** Given cash for 1, 3,000 or 100,000 credits, when I record it, then it is accepted although parents' own top-ups are limited to 10–2,000 (BR-07); 100,001 is refused.
 
 ### US-ACC-02 Resolve unmatched payments
 
@@ -716,18 +717,18 @@ BR-02 and BR-04 to BR-14 are covered by the stories that name them.
 
 ### Maintainability and setup
 
-| ID             | Criterion                                                                                                                                         | Check                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| NFR-MNT-01-AC1 | Given a pull request, when CI runs, then formatting, lint and strict type checks pass.                                                            | `pnpm exec prettier --check .`, `pnpm lint`, `pnpm typecheck` |
-| NFR-MNT-02-AC1 | Given the wallet, POS and top-up code, when coverage is measured, then at least 80% of its lines are covered.                                     | `pnpm test:cov`                                               |
-| NFR-MNT-03-AC1 | Given a changed API, when the client is regenerated, then there is no difference to the committed one.                                            | `pnpm api:generate`, then `git diff`                          |
-| NFR-POR-01-AC1 | Given a fresh clone, when the [setup commands](../README.md#setup-in-5-commands) are run, then the API and all four apps open with the demo data. | manual                                                        |
+| ID             | Criterion                                                                                                                                          | Check                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| NFR-MNT-01-AC1 | Given a pull request, when CI runs, then formatting, lint and strict type checks pass.                                                             | `pnpm exec prettier --check .`, `pnpm lint`, `pnpm typecheck` |
+| NFR-MNT-02-AC1 | Given the wallet, POS and top-up code, when coverage is measured over the unit and API tests together, then at least 80% of its lines are covered. | `pnpm test:cov`                                               |
+| NFR-MNT-03-AC1 | Given a changed API, when the client is regenerated, then there is no difference to the committed one.                                             | `pnpm api:generate`, then `git diff`                          |
+| NFR-POR-01-AC1 | Given a fresh clone, when the [setup commands](../README.md#setup-in-5-commands) are run, then the API and all four apps open with the demo data.  | manual                                                        |
 
 ---
 
 ## Traceability
 
-Every functional requirement in SRS v1.2 §4 and the story that covers it.
+Every functional requirement in SRS v1.3 §4 and the story that covers it.
 
 | Area | Requirement → story                                                                                                                                    |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |

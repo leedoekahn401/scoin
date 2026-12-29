@@ -258,6 +258,20 @@ describe('Money in: SePay webhook, SSE, expiry, cash', () => {
       .expect(403);
   });
 
+  it("takes cash outside the range of parents' own top-ups, up to 100,000 credits (BR-07) (US-ACC-01-AC4)", async () => {
+    const cash = (amountCredits: number) =>
+      request(app)
+        .post('/api/v1/admin/topups/cash')
+        .set(asAccountant())
+        .send({ studentId, amountCredits });
+    const before = await balance();
+
+    for (const amount of [1, 3_000, 100_000]) await cash(amount).expect(201);
+    await cash(100_001).expect(400);
+
+    expect(await balance()).toBe(before + 103_001);
+  });
+
   it('keeps the books balanced after all of the above', async () => {
     await expect(ledgerService.checkConsistency()).resolves.toEqual({
       walletMismatches: [],

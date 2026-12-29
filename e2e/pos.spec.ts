@@ -201,7 +201,9 @@ test('cashier reviews today orders, searches them and ends the shift (US-AUTH-01
   await expect(page).toHaveURL(/\/login/);
 });
 
-test('only cashier accounts can use the POS (US-AUTH-01-AC2, US-AUTH-01-AC6)', async ({ page }) => {
+test('the POS refuses a wrong password and an admin account (US-AUTH-01-AC2, US-AUTH-01-AC6)', async ({
+  page,
+}) => {
   await signIn(page, 'thungan1', 'sai-mat-khau', 'Tên đăng nhập');
   await expect(page.getByText('Tên đăng nhập hoặc mật khẩu không đúng.')).toBeVisible();
 
