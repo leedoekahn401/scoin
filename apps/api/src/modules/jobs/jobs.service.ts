@@ -10,7 +10,7 @@ import {
   type LedgerService,
 } from '../wallet/ledger.service';
 
-/** BE-4 — B9 background jobs. */
+/** BE-1, BE-2 (expiry) and BE-4 (nightly check) — B9 background jobs. */
 export class JobsService {
   constructor(
     private readonly prisma: PrismaClient,

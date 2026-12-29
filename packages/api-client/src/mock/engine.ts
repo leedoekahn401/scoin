@@ -18,7 +18,6 @@ import {
   TopUpStatus,
   UserStatus,
   VND_PER_CREDIT,
-  INVITE_VALID_DAYS,
   MAX_PARENTS_PER_STUDENT,
   DAILY_LIMIT_MAX,
   DAILY_LIMIT_MIN,
@@ -41,7 +40,6 @@ import {
   type ChildSummary,
   type CreateAdjustmentDto,
   type CreateCategoryDto,
-  type CreateInviteResult,
   type CreateKioskDeviceDto,
   type CreateKioskDeviceResult,
   type CreateMenuItemDto,
@@ -64,7 +62,6 @@ import {
   type KioskSession,
   type KioskSignInDto,
   type LedgerEntry,
-  type LinkChildDto,
   type LinkedParent,
   type LinkParentDto,
   type LoginDto,
@@ -692,17 +689,6 @@ export class MockEngine {
     this.commit(null);
   }
 
-  private redeemInvite(code: string) {
-    const invite = this.db.invites.find((i) => i.code === code.trim().toUpperCase());
-    if (!invite) fail(ErrorCode.INVITE_CODE_INVALID, 'Invalid invite');
-    if (invite.usedAt) fail(ErrorCode.INVITE_USED, 'Invite used');
-    if (invite.expiresAt < iso()) fail(ErrorCode.INVITE_EXPIRED, 'Invite expired');
-    if (this.parentsOf(invite.studentId).length >= MAX_PARENTS_PER_STUDENT) {
-      fail(ErrorCode.PARENT_LIMIT_REACHED, 'Two parents already linked');
-    }
-    return invite;
-  }
-
   /** Store the link the Express API would email. Older unused links for the user stop working. */
   private issuePasswordLink(user: UserRecord, purpose: PasswordResetRecord['purpose']) {
     const minutes =
@@ -780,26 +766,6 @@ export class MockEngine {
         .filter((l) => l.parentId === parent.id)
         .map((l) => this.childSummary(l.studentId)),
     );
-  }
-
-  linkChild(ctx: Ctx, dto: LinkChildDto): ChildSummary {
-    const parent = this.user(ctx, [Role.PARENT]);
-    const invite = this.redeemInvite(dto.inviteCode);
-    if (
-      this.db.parentStudents.some(
-        (l) => l.parentId === parent.id && l.studentId === invite.studentId,
-      )
-    ) {
-      fail(ErrorCode.ALREADY_LINKED, 'Already linked');
-    }
-    invite.usedById = parent.id;
-    invite.usedAt = iso();
-    this.db.parentStudents.push({
-      parentId: parent.id,
-      studentId: invite.studentId,
-      linkedAt: iso(),
-    });
-    return this.commit(this.childSummary(invite.studentId));
   }
 
   getChild(ctx: Ctx, studentId: string): ChildDetail {
@@ -1394,9 +1360,6 @@ export class MockEngine {
             linkedAt: l.linkedAt,
           };
         }),
-      invites: this.db.invites
-        .filter((i) => i.studentId === id)
-        .map((i) => ({ code: i.code, expiresAt: i.expiresAt, usedAt: i.usedAt })),
     });
   }
 
@@ -1659,25 +1622,6 @@ export class MockEngine {
       phone: parent.phone,
       linkedAt,
     });
-  }
-
-  createInvite(ctx: Ctx, studentId: string): CreateInviteResult {
-    const admin = this.requireCap(ctx, Capability.MANAGE_STUDENTS);
-    this.student(studentId);
-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const bytes = crypto.getRandomValues(new Uint8Array(8));
-    const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
-    const expiresAt = new Date(Date.now() + INVITE_VALID_DAYS * 86_400_000).toISOString();
-    this.db.invites.push({
-      code,
-      studentId,
-      expiresAt,
-      usedById: null,
-      usedAt: null,
-      createdAt: iso(),
-    });
-    this.audit(admin, 'invite.create', 'Student', studentId, null, { code }, ctx);
-    return this.commit({ code, expiresAt });
   }
 
   unlinkParent(ctx: Ctx, studentId: string, parentId: string) {

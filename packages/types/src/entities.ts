@@ -253,15 +253,6 @@ export interface Notification {
   createdAt: ISODateTime;
 }
 
-export interface InviteCode {
-  code: string;
-  studentId: string;
-  expiresAt: ISODateTime;
-  usedById: string | null;
-  usedAt: ISODateTime | null;
-  createdAt: ISODateTime;
-}
-
 export interface KioskDevice {
   id: string;
   name: string;

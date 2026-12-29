@@ -7,7 +7,7 @@ import { route } from '../../common/http/route';
 import { createKioskDeviceSchema, identifyCardSchema, kioskSignInSchema } from './dto/kiosk.dto';
 import { kioskService } from './kiosk.service';
 
-/** BE-4 — FR-KIO-01…06, FR-ADM-06, UC-10 */
+/** BE-2 — FR-KIO-01…06, FR-ADM-06, UC-10 */
 export const kioskRouter = Router();
 const tag = 'kiosk';
 

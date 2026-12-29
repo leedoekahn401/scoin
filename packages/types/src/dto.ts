@@ -90,10 +90,6 @@ export interface ChildDetail extends ChildSummary {
   coParents: Pick<LinkedParent, 'id' | 'fullName'>[];
 }
 
-export interface LinkChildDto {
-  inviteCode: string;
-}
-
 export interface TransactionsQuery extends PageQuery {
   from?: ISODate;
   to?: ISODate;
@@ -214,7 +210,6 @@ export interface StudentDetailAdmin extends Student {
   wallet: Wallet;
   cards: Card[];
   parents: LinkedParent[];
-  invites: { code: string; expiresAt: ISODateTime; usedAt: ISODateTime | null }[];
 }
 
 export interface CreateStudentDto {
@@ -399,11 +394,6 @@ export interface CreateKioskDeviceResult {
   name: string;
   /** Shown exactly once (§B7). */
   deviceKey: string;
-}
-
-export interface CreateInviteResult {
-  code: string;
-  expiresAt: ISODateTime;
 }
 
 /** POST /admin/parents (SRS v1.1, FR-FAM-01). */

@@ -52,9 +52,9 @@ const DEBIT_ERRORS: Partial<Record<LedgerType, ErrorCode>> = {
 };
 
 /**
- * BE-2 — THE money core (B5). Every student balance change goes through credit()/debit(), inside
+ * BE-1 — THE money core (B5). Every student balance change goes through credit()/debit(), inside
  * a transaction that locks the wallet row first (ADR 0002, NFR-REL-01). Each one posts a
- * double-entry ledger transaction between the student and a school-side wallet (ADR 0005).
+ * double-entry ledger transaction between the student and a school-side wallet (ADR 0006).
  */
 export class WalletService {
   constructor(private readonly ledger: LedgerService) {}

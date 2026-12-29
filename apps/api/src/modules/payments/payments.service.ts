@@ -59,7 +59,7 @@ function findPaymentCode(text: string): string | null {
   return code && PAYMENT_CODE_PATTERN.test(code) ? code : null;
 }
 
-/** BE-3 — incoming transfers from any payment provider: dedup, match the code, credit the wallet. */
+/** BE-1 — incoming transfers from any payment provider: dedup, match the code, credit the wallet. */
 export class PaymentsService {
   constructor(
     private readonly prisma: PrismaClient,

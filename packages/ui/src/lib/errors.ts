@@ -16,16 +16,12 @@ const MESSAGES: Record<ErrorCode, string> = {
   CONFLICT: 'Dữ liệu đã thay đổi, vui lòng tải lại.',
   RATE_LIMITED: 'Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
-  NOT_IMPLEMENTED: 'Tính năng này chưa được hỗ trợ.',
   INTERNAL_ERROR: 'Hệ thống đang gặp sự cố, vui lòng thử lại.',
 
   INVALID_CREDENTIALS: 'Tên đăng nhập hoặc mật khẩu không đúng.',
   ACCOUNT_LOCKED: 'Tài khoản tạm khóa do đăng nhập sai nhiều lần.',
   ACCOUNT_DEACTIVATED: 'Tài khoản đã bị vô hiệu hóa. Liên hệ nhà trường.',
   EMAIL_TAKEN: 'Email này đã được đăng ký.',
-  INVITE_CODE_INVALID: 'Mã mời không đúng.',
-  INVITE_EXPIRED: 'Mã mời đã hết hạn. Liên hệ nhà trường để nhận mã mới.',
-  INVITE_USED: 'Mã mời đã được sử dụng.',
   PARENT_LIMIT_REACHED: 'Học sinh này đã liên kết đủ hai phụ huynh.',
   ALREADY_LINKED: 'Bạn đã liên kết với học sinh này.',
 

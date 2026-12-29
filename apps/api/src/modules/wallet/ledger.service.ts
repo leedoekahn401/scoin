@@ -34,7 +34,7 @@ export interface ConsistencyReport {
 /**
  * Writes one ledger transaction with its two entries: -amount on the sender, +amount on the
  * receiver. The database adds each entry to its wallet balance and fills in balanceAfter; nothing
- * else writes wallets.balanceCredits (ADR 0005). Call inside a transaction.
+ * else writes wallets.balanceCredits (ADR 0006). Call inside a transaction.
  */
 export async function postLedgerTransaction(
   tx: Prisma.TransactionClient,
@@ -108,7 +108,7 @@ export async function schoolWalletId(
   return wallet.id;
 }
 
-/** The double-entry ledger (ADR 0005, FR-WAL-02…05, B9). */
+/** The double-entry ledger (ADR 0006, FR-WAL-02…05, B9). */
 export class LedgerService {
   constructor(private readonly prisma: PrismaClient) {}
 

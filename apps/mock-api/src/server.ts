@@ -97,7 +97,6 @@ route('POST', '/me/password', (r) => engine.changePassword(r.ctx, b(r)));
 
 // Parent
 route('GET', '/parent/children', (r) => engine.listChildren(r.ctx));
-route('POST', '/parent/children/link', (r) => engine.linkChild(r.ctx, b(r)));
 route('GET', '/parent/children/:id', (r) => engine.getChild(r.ctx, r.params.id!));
 route('GET', '/parent/children/:id/transactions', (r) =>
   engine.listTransactions(r.ctx, r.params.id!, {
@@ -202,7 +201,6 @@ route('PUT', '/admin/students/:id/pin', (r) =>
 );
 route('POST', '/admin/parents', (r) => engine.createParent(r.ctx, b(r)));
 route('POST', '/admin/students/:id/parents', (r) => engine.linkParent(r.ctx, r.params.id!, b(r)));
-route('POST', '/admin/students/:id/invites', (r) => engine.createInvite(r.ctx, r.params.id!));
 route('DELETE', '/admin/students/:id/parents/:parentId', (r) =>
   engine.unlinkParent(r.ctx, r.params.id!, r.params.parentId!),
 );
@@ -397,7 +395,7 @@ createServer(async (req, res) => {
     if (result === STREAMING) return;
     const status =
       req.method === 'POST' &&
-      /\/(orders|students|users|parents|topups|refunds|adjustments|kiosk-devices|invites|cards|items|categories)$/.test(
+      /\/(orders|students|users|parents|topups|refunds|adjustments|kiosk-devices|cards|items|categories)$/.test(
         path,
       )
         ? 201

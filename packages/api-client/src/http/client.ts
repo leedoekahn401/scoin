@@ -262,7 +262,6 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
     },
     parent: {
       listChildren: () => get('/parent/children'),
-      linkChild: (dto) => post('/parent/children/link', dto),
       getChild: (id) => get(`/parent/children/${enc(id)}`),
       listTransactions: (id, q) => get(`/parent/children/${enc(id)}/transactions`, { ...q }),
       updateControls: (id, dto) => patch(`/parent/children/${enc(id)}/controls`, dto),
@@ -323,7 +322,6 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
       setPin: (id, pin) => put(`/admin/students/${enc(id)}/pin`, { pin }),
       createParent: (dto) => post('/admin/parents', dto),
       linkParent: (sid, dto) => post(`/admin/students/${enc(sid)}/parents`, dto),
-      createInvite: (id) => post(`/admin/students/${enc(id)}/invites`),
       unlinkParent: (sid, pid) => del(`/admin/students/${enc(sid)}/parents/${enc(pid)}`),
       listUsers: (q) => get('/admin/users', { ...q }),
       createUser: (dto) => post('/admin/users', dto),

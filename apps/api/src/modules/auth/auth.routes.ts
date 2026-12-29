@@ -12,7 +12,7 @@ import { loginSchema } from './dto/login.dto';
 import { resetPasswordSchema } from './dto/reset-password.dto';
 import { updateMeSchema } from './dto/update-me.dto';
 
-/** BE-1 — FR-AUTH-01…06 */
+/** BE-3 — FR-AUTH-01…06 */
 export const authRouter = Router();
 const tag = 'auth';
 const LOGIN_LIMIT = RULES.RATE_LIMIT_LOGIN;
