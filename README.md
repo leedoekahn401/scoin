@@ -4,7 +4,7 @@ Prepaid credit system for one school: parents top up by VietQR bank transfer thr
 students pay at the cafeteria with a student card, a kiosk lets students check their balance and
 ask for more, and the school council runs it all from an admin page. **1 credit = 1,000 VND.**
 
-- Spec: [SRS and technical design v1.2](docs/srs/schoolcoin-srs-v1.2.md)
+- Spec: [SRS and technical design v1.3](docs/srs/schoolcoin-srs-v1.3.md)
 - Work: [backlog by sprint and owner](docs/backlog.md)
 - Stories: [user stories by role](docs/user-stories.md)
 
@@ -12,10 +12,10 @@ ask for more, and the school council runs it all from an admin page. **1 credit 
 | -------------- | --------------- | ------------------------------------------------- | --------- |
 | API (Express)  | `apps/api`      | 4000 — base path `/api/v1`, Swagger at `/docs`    | BE-1…BE-4 |
 | Mock API (dev) | `apps/mock-api` | 4010 — base path `/api/v1`, reset at `/dev/reset` | FE-1…FE-2 |
-| POS            | `apps/pos`      | 3001                                              | FE-1      |
-| Parent PWA     | `apps/parent`   | 3002                                              | FE-2      |
+| POS            | `apps/pos`      | 3001                                              | FE-2      |
+| Parent PWA     | `apps/parent`   | 3002                                              | FE-1      |
 | Kiosk          | `apps/kiosk`    | 3003                                              | FE-1      |
-| Admin          | `apps/admin`    | 3004                                              | FE-2      |
+| Admin          | `apps/admin`    | 3004                                              | BE-4      |
 
 ## Setup in 5 commands
 
@@ -59,8 +59,8 @@ then `pnpm db:seed`.
 - **Business rules and limits** (`RULES`), **permission matrix** (`PERMISSIONS`), roles, ledger
   types and error codes: `packages/types` — shared by the API and the apps.
 - **Data model:** `apps/api/prisma/schema.prisma` (SRS B4).
-- **Endpoints:** one controller per module in `apps/api/src/modules`, matching SRS B7. Unbuilt
-  endpoints answer `501 NOT_IMPLEMENTED` with the requirement ID.
+- **Endpoints:** one `*.routes.ts` per module in `apps/api/src/modules`: SRS B7 and the additions in
+  [API notes](docs/frontend/API-NOTES.md).
 - **UI kit:** `packages/ui` (Warm Studio tokens and primitives in `packages/ui/src/styles.css`).
 
 ## Front-end MVP

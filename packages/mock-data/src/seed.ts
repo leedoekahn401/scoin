@@ -34,7 +34,6 @@ import { DB_VERSION, type DbState, type StudentRecord, type UserRecord } from '.
 
 export const DEMO_PASSWORD = 'demo1234';
 export const DEMO_KIOSK_KEY = 'demo-kiosk-key';
-export const DEMO_INVITE_CODE = 'DEMO2026';
 export const DEMO_WEBHOOK_KEY = 'demo-sepay-key';
 
 export interface DemoAccount {
@@ -194,7 +193,6 @@ export function createSeed(now: Date = new Date()): DbState {
     users: [],
     students: [],
     parentStudents: [],
-    invites: [],
     cards: [],
     wallets: [],
     ledger: [],
@@ -404,25 +402,6 @@ export function createSeed(now: Date = new Date()): DbState {
     // Remaining students share the generic parents so every wallet has a payer.
     link(pick(['usr_p_hoa', 'usr_p_dung', 'usr_p_minh']), i);
   }
-
-  db.invites.push(
-    {
-      code: DEMO_INVITE_CODE,
-      studentId: db.students[22]!.id,
-      expiresAt: new Date(now.getTime() + 14 * 86_400_000).toISOString(),
-      usedById: null,
-      usedAt: null,
-      createdAt: nowIso,
-    },
-    {
-      code: 'LINK8A1X',
-      studentId: db.students[23]!.id,
-      expiresAt: new Date(now.getTime() + 10 * 86_400_000).toISOString(),
-      usedById: null,
-      usedAt: null,
-      createdAt: nowIso,
-    },
-  );
 
   /* ── Money history ── */
   const wallet = (studentId: string) => db.wallets.find((w) => w.studentId === studentId)!;

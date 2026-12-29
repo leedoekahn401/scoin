@@ -27,12 +27,6 @@ export function cardCode(): string {
   return out;
 }
 
-/** FR-FAM-01: one-time code given to parents. No look-alike characters (0/O, 1/I). */
-export function inviteCode(length = 8): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return Array.from({ length }, () => alphabet[randomInt(alphabet.length)]).join('');
-}
-
 /** Opaque token for refresh, password reset, kiosk sessions and kiosk device keys. */
 export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString('base64url');

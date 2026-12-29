@@ -256,6 +256,16 @@ describe('POS (UC-08, UC-09)', () => {
       expect(c.balanceAfter).toBe(70);
       expect(await balance(s.studentId)).toBe(70);
     });
+
+    it('returns the order on a retry even if it used up the daily limit (US-POS-04-AC6)', async () => {
+      const s = await newStudent({ balance: 100, dailyLimit: 30 });
+      const dto = cart(s.cardCode, [[rice, 1]]);
+      const first = await pos.charge(cashier.id, dto);
+
+      const retry = await pos.charge(cashier.id, dto);
+      expect(retry.order.id).toBe(first.order.id);
+      expect(await balance(s.studentId)).toBe(70);
+    });
   });
 
   describe('PIN (BR-05, BR-11)', () => {

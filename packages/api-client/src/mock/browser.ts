@@ -101,7 +101,6 @@ export function createMockApi(options: { kioskKey?: string } = {}): SchoolCoinAp
     },
     parent: {
       listChildren: () => call((e, c) => e.listChildren(c)),
-      linkChild: (dto) => call((e, c) => e.linkChild(c, dto)),
       getChild: (id) => call((e, c) => e.getChild(c, id)),
       listTransactions: (id, q) => call((e, c) => e.listTransactions(c, id, q)),
       updateControls: (id, dto) => call((e, c) => e.updateControls(c, id, dto)),
@@ -173,7 +172,6 @@ export function createMockApi(options: { kioskKey?: string } = {}): SchoolCoinAp
       setPin: (id, pin) => call((e, c) => e.setPin(c, id, pin)),
       createParent: (dto) => call((e, c) => e.createParent(c, dto)),
       linkParent: (sid, dto) => call((e, c) => e.linkParent(c, sid, dto)),
-      createInvite: (id) => call((e, c) => e.createInvite(c, id)),
       unlinkParent: (sid, pid) => call((e, c) => e.unlinkParent(c, sid, pid)),
       listUsers: (q) => call((e, c) => e.listUsers(c, q)),
       createUser: (dto) => call((e, c) => e.createUser(c, dto)),

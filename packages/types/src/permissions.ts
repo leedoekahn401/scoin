@@ -1,7 +1,7 @@
 import { ROLES, type Role } from './roles';
 
 /**
- * Permission matrix (SRS 4.12). The API's @Roles() and the admin sidebar both read from here,
+ * Permission matrix (SRS 4.12). The API's routes and the admin sidebar both read from here,
  * so the matrix lives in one place. Ownership checks (own children, own order) happen in services.
  */
 export const PERMISSIONS = {
@@ -19,11 +19,11 @@ export const PERMISSIONS = {
   MENU_AND_CASHIERS: ['CAFE_MANAGER', 'ADMIN'],
   /** Sales reports */
   SALES_REPORTS: ['CAFE_MANAGER', 'ACCOUNTANT', 'ADMIN'],
-  /** Cash top-ups, unmatched payments, refunds, adjustments */
+  /** Cash top-ups, unmatched payments, refunds, adjustments; looking up students for them (read only) */
   FINANCE: ['ACCOUNTANT', 'ADMIN'],
   /** Top-up, outstanding balance and reconciliation reports */
   FINANCE_REPORTS: ['ACCOUNTANT', 'ADMIN'],
-  /** Students, cards, PINs, family invites */
+  /** Students, cards, PINs, parent accounts */
   STUDENTS: ['ADMIN'],
   /** Staff users and roles, settings, kiosk devices, audit log */
   SYSTEM: ['ADMIN'],

@@ -12,7 +12,6 @@ import type {
   ChildSummary,
   CreateAdjustmentDto,
   CreateCategoryDto,
-  CreateInviteResult,
   CreateKioskDeviceDto,
   CreateKioskDeviceResult,
   CreateMenuItemDto,
@@ -34,7 +33,6 @@ import type {
   KioskMe,
   KioskSession,
   KioskSignInDto,
-  LinkChildDto,
   LinkedParent,
   LinkParentDto,
   LoginDto,
@@ -138,8 +136,6 @@ export interface AuthApi {
 export interface ParentApi {
   /** GET /parent/children */
   listChildren(): Promise<ChildSummary[]>;
-  /** POST /parent/children/link */
-  linkChild(dto: LinkChildDto): Promise<ChildSummary>;
   /** GET /parent/children/:studentId */
   getChild(studentId: string): Promise<ChildDetail>;
   /** GET /parent/children/:studentId/transactions */
@@ -238,8 +234,6 @@ export interface AdminApi {
   createParent(dto: CreateParentDto): Promise<UserProfile>;
   /** POST /admin/students/:id/parents (FR-FAM-01, FR-FAM-03) */
   linkParent(studentId: string, dto: LinkParentDto): Promise<LinkedParent>;
-  /** POST /admin/students/:id/invites */
-  createInvite(studentId: string): Promise<CreateInviteResult>;
   /** DELETE /admin/students/:id/parents/:parentId */
   unlinkParent(studentId: string, parentId: string): Promise<void>;
 

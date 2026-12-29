@@ -8,7 +8,6 @@ const ACTION_LABELS: Record<string, string> = {
   'controls.update': 'Cập nhật giới hạn chi tiêu',
   'family.link': 'Liên kết phụ huynh',
   'family.unlink': 'Gỡ liên kết phụ huynh',
-  'invite.create': 'Tạo mã mời',
   'kiosk.register': 'Đăng ký kiosk',
   'kiosk.revoke': 'Thu hồi kiosk',
   'menu.category_create': 'Tạo danh mục',

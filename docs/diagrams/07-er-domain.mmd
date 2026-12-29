@@ -1,11 +1,11 @@
 erDiagram
   USER ||--o{ PARENT_STUDENT : "is parent in"
   STUDENT ||--o{ PARENT_STUDENT : "has parents"
-  STUDENT |o--o| WALLET : owns
+  STUDENT |o--|| WALLET : owns
   STUDENT ||--o{ CARD : has
   WALLET ||--o{ LEDGER_ENTRY : records
   LEDGER_TRANSACTION ||--|{ LEDGER_ENTRY : "has 2 legs"
-  USER ||--o{ LEDGER_TRANSACTION : posts
+  USER |o--o{ LEDGER_TRANSACTION : posts
   STUDENT ||--o{ ORDER : places
   USER ||--o{ ORDER : "rings up"
   ORDER ||--|{ ORDER_ITEM : contains
@@ -16,6 +16,5 @@ erDiagram
   TOP_UP |o--o| SEPAY_TRANSACTION : "paid by"
   STUDENT ||--o{ CREDIT_REQUEST : sends
   CREDIT_REQUEST |o--o| TOP_UP : "leads to"
-  STUDENT ||--o{ INVITE_CODE : "linked by"
   USER ||--o{ NOTIFICATION : receives
   USER ||--o{ AUDIT_LOG : performs

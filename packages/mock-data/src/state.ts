@@ -4,7 +4,6 @@ import type {
   Card,
   CreditRequest,
   EmailPrefs,
-  InviteCode,
   KioskDevice,
   LedgerEntry,
   MenuCategory,
@@ -84,7 +83,6 @@ export interface DbState {
   users: UserRecord[];
   students: StudentRecord[];
   parentStudents: ParentStudentRecord[];
-  invites: InviteCode[];
   cards: Card[];
   wallets: Wallet[];
   ledger: LedgerEntry[];

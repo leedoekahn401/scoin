@@ -30,7 +30,7 @@ export interface KioskCardInfo {
   hasPin: boolean;
 }
 
-/** BE-4 — devices (FR-ADM-06), card + PIN sessions and /kiosk/me (FR-KIO-01, 02, 04, 05). */
+/** BE-2 — devices (FR-ADM-06), card + PIN sessions and /kiosk/me (FR-KIO-01, 02, 04, 05). */
 export class KioskService {
   constructor(
     private readonly prisma: PrismaClient,

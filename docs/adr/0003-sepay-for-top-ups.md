@@ -1,6 +1,6 @@
 # 0003 — SePay for parent top-ups
 
-**Status:** Accepted · SRS B6, C-02, FR-TOP-01…07
+**Status:** Accepted, deferred by [0007](0007-mock-payment-provider.md) (mock provider for development and the demo) · SRS B6, C-02, FR-TOP-01…07
 
 ## Context
 

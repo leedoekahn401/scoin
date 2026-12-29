@@ -1,6 +1,6 @@
 # 0004 — Permission matrix lives in @schoolcoin/types
 
-**Status:** Accepted · SRS 4.12, FR-AUTH-04, NFR-SEC-04
+**Status:** Accepted; since [0005](0005-express-instead-of-nestjs.md) `@Roles` and `@Public` below are `roles` and `public` in `route()` · SRS 4.12, FR-AUTH-04, NFR-SEC-04
 
 ## Context
 

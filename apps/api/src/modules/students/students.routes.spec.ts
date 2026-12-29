@@ -303,7 +303,6 @@ describe('Admin students & PIN routes (FR-ADM-01, FR-ADM-03, FR-WAL-01, BR-14)',
         wallet: { id: walletId, studentId: studentRow.id, balanceCredits: 75 },
         cards: [{ id: cardId, code: 'DEMOKHANG7A1CARD', issuedAt: issuedAt.toISOString() }],
         parents: [{ id: parentId, fullName: 'Nguyễn Văn An', linkedAt: linkedAt.toISOString() }],
-        invites: [],
       });
     });
 

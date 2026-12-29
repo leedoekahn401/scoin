@@ -267,7 +267,6 @@ export class StudentsService {
         phone: parent.phone,
         linkedAt: linkedAt.toISOString(),
       })),
-      invites: [],
     };
   }
 
