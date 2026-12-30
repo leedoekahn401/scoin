@@ -14,7 +14,7 @@ Keep the working notes in the current task unless the change calls for a persist
 
 Find the relevant rule or use case in [SRS v1.3](srs/schoolcoin-srs-v1.3.md). Consult [user stories](user-stories.md) for scenarios and [ADRs](adr/) for technical decisions. Inspect the affected entry point, contracts, implementation, and tests. Keep observed behavior distinct from required behavior.
 
-- **New or changed behavior** — State who needs the change, why, and which outcomes differ from the current spec. Once the change is agreed, update in this order: SRS → acceptance criteria → tests → code.
+- **New or changed behavior** — State who needs the change, why, and which outcomes differ from the current spec. Once the change is agreed, update in this order: SRS → user story → acceptance criteria → tests → code.
 - **Bug fix** — Identify the violated rule and reproduce the failure. Use the same check before and after the fix.
 - **Refactor** — Capture current inputs, outputs, and side effects before editing. Use existing tests or add a characterization test where coverage is missing. Keep business rule changes separate.
 
@@ -26,7 +26,7 @@ If a missing or conflicting rule changes the expected outcome, present one concr
 
 ## 3. Define acceptance criteria
 
-Start from the criteria in [user stories](user-stories.md#acceptance-criteria) and use their IDs. If a behavior has none, add one there, following its rules, as part of the change. For each affected behavior, fill in one line before choosing an implementation.
+Start from the criteria in [user stories](user-stories.md#acceptance-criteria) and use their IDs. If a behavior has none, add one there, following its rules, as part of the change. If no story fits, add the story first, from its FR in the SRS, and add it to the [traceability table](user-stories.md#traceability). A rule that belongs to no single story goes under [Shared rules and quality](user-stories.md#shared-rules-and-quality). For each affected behavior, fill in one line before choosing an implementation.
 
 ```text
 <requirement ID> / <AC ID> | Given <state>, when <action>, then <observable result> | <check>
