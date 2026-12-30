@@ -94,7 +94,7 @@ export function WebcamScanDialog({ open, onClose, onCode }: WebcamScanDialogProp
       description="Đưa mã QR trên thẻ học sinh vào giữa khung hình."
       size="md"
       footer={
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="ghost" size="lg" onClick={onClose}>
           Đóng
         </Button>
       }
@@ -119,7 +119,7 @@ export function WebcamScanDialog({ open, onClose, onCode }: WebcamScanDialogProp
           <Notice
             tone="danger"
             action={
-              <Button size="sm" onClick={() => setAttempt((n) => n + 1)}>
+              <Button size="lg" onClick={() => setAttempt((n) => n + 1)}>
                 Thử lại
               </Button>
             }

@@ -53,7 +53,7 @@ function PosShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => void signOut()}
-            className="workbook-press flex h-11 items-center gap-2 rounded-[var(--ui-radius)] border border-border-strong bg-surface-white px-4 text-sm font-semibold text-ink-fg hover:bg-paper-bg"
+            className="workbook-press flex h-12 items-center gap-2 rounded-[var(--ui-radius)] border border-border-strong bg-surface-white px-4 text-sm font-semibold text-ink-fg hover:bg-paper-bg"
           >
             <LogOut className="size-4" />
             Kết ca

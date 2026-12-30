@@ -55,7 +55,7 @@ export function PillToggle<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               'workbook-press relative isolate inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-sm)] font-semibold',
-              size === 'lg' ? 'h-10 px-4 text-sm' : 'h-7 px-3 text-xs',
+              size === 'lg' ? 'h-12 px-4 text-sm' : 'h-7 px-3 text-xs',
               active ? 'text-ink-fg' : 'text-ink-muted hover:text-ink-fg',
             )}
           >

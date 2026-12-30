@@ -201,7 +201,7 @@ describe('Kiosk (UC-10)', () => {
     }
   });
 
-  it('stops a kiosk after 5 refused PINs in a minute, but not the kiosk next to it (NFR-SEC-07-AC4)', async () => {
+  it('stops a kiosk after 5 refused PINs in a minute, but not the kiosk next to it (NFR-SEC-07-AC2, NFR-SEC-07-AC4)', async () => {
     const { deviceKey } = await registerDevice('Guessed kiosk');
     const next = await registerDevice('Kiosk next to it');
     // A right PIN in between neither uses up a try nor gives one back.

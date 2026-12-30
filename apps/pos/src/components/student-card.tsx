@@ -71,7 +71,7 @@ export function StudentCard({
                 </p>
                 <p className="mt-0.5 text-sm text-ink-muted">Lớp {student.className}</p>
               </div>
-              <IconButton label="Đổi học sinh (Esc)" onClick={onClear}>
+              <IconButton label="Đổi học sinh (Esc)" size="lg" className="-m-1.5" onClick={onClear}>
                 <X />
               </IconButton>
             </div>

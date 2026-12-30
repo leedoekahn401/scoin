@@ -122,12 +122,14 @@ export function SearchInput({
   value,
   onChange,
   placeholder = 'Tìm kiếm…',
+  inputSize = 'md',
   className,
   autoFocus,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  inputSize?: 'md' | 'lg';
   className?: string;
   autoFocus?: boolean;
 }) {
@@ -140,14 +142,20 @@ export function SearchInput({
         autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="workbook-input h-9 pl-9 pr-8 [&::-webkit-search-cancel-button]:hidden"
+        className={cn(
+          'workbook-input pl-9 [&::-webkit-search-cancel-button]:hidden',
+          inputSize === 'lg' ? 'h-12 pr-12 text-base' : 'h-9 pr-8',
+        )}
       />
       {value && (
         <button
           type="button"
           aria-label="Xóa tìm kiếm"
           onClick={() => onChange('')}
-          className="workbook-press absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-[var(--ui-radius-sm)] text-ink-muted hover:bg-paper-bg hover:text-ink-fg"
+          className={cn(
+            'workbook-press absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-[var(--ui-radius-sm)] text-ink-muted hover:bg-paper-bg hover:text-ink-fg',
+            inputSize === 'lg' ? 'right-0 size-12' : 'right-1.5 size-6',
+          )}
         >
           <X className="size-3.5" />
         </button>

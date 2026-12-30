@@ -58,7 +58,7 @@ export function CartPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-5">
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-5">
         <p className="text-sm font-semibold text-ink-fg">
           Giỏ hàng
           {itemCount > 0 && (
@@ -66,7 +66,7 @@ export function CartPanel({
           )}
         </p>
         {lines.length > 0 && (
-          <Button variant="ghost" size="sm" onClick={onClear}>
+          <Button variant="ghost" size="lg" className="-mr-5" onClick={onClear}>
             Xóa tất cả
           </Button>
         )}
