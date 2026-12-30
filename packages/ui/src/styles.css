@@ -35,9 +35,9 @@
   --accent-brand-deep: #8a6420;
 
   /* Semantic states: small tags, icons and text only — never large fills. */
-  --state-info: #2f6feb;
-  --state-danger: #e0592f;
-  --state-success: #1f9d6b;
+  --state-info: #1b61e9;
+  --state-danger: #bf431d;
+  --state-success: #187c54;
   --state-warning: #c98a1b;
   --state-warning-ink: #8f6110;
   --state-info-tint: #e8effd;

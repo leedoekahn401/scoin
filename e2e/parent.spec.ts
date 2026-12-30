@@ -1,6 +1,6 @@
 import { expect, seedTime, test, type Page } from './fixtures';
 
-import { DEMO_PASSWORD, signIn, signInParent } from './helpers';
+import { DEMO_PASSWORD, expectFitsAndReadable, signIn, signInParent } from './helpers';
 
 /** Requests a reset link and follows the demo stand-in for the email (FR-AUTH-03). */
 async function openResetLink(page: Page, email: string) {
@@ -515,4 +515,72 @@ test('transactions are grouped by day, newest first (US-PAR-02-AC5)', async ({ p
   expect(shown).toEqual([...shown].sort((a, b) => b - a));
   const headings = await days.getByRole('heading').allInnerTexts();
   expect(new Set(headings).size).toBe(headings.length);
+});
+
+test.describe('phone 360 px wide', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('every screen fits and has readable text (NFR-USE-04-AC1)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const heading = (name: string | RegExp) => page.getByRole('heading', { name }).first();
+
+    for (const [path, title] of [
+      ['/login', 'Đăng nhập'],
+      ['/forgot-password', 'Quên mật khẩu'],
+      ['/reset-password?token=' + 'a'.repeat(43), 'Đặt mật khẩu'],
+    ] as const) {
+      await page.goto(path);
+      await expect(heading(title)).toBeVisible();
+      await expectFitsAndReadable(page, path);
+    }
+
+    await signInParent(page);
+    await expect(page.getByText('Nguyễn Minh Anh').first()).toBeVisible();
+    await expectFitsAndReadable(page, 'home');
+
+    // Each screen with a text that only shows once its data has loaded.
+    for (const [path, loaded] of [
+      ['/topup', page.getByRole('radio', { name: /Nguyễn Minh Anh/ })],
+      ['/topup/top_pending_demo', page.getByText('Chờ thanh toán')],
+      ['/topups', page.getByRole('link', { name: 'Nạp lại' }).first()],
+      ['/requests', page.getByText('“Con muốn mua thêm sữa buổi sáng ạ”')],
+      ['/notifications', page.getByRole('button', { name: /Đánh dấu/ })],
+      ['/account', page.getByRole('button', { name: 'Đăng xuất' }).last()],
+    ] as const) {
+      await page.goto(path);
+      await expect(loaded).toBeVisible();
+      await expectFitsAndReadable(page, path);
+    }
+
+    await page.goto('/requests');
+    for (const [button, title] of [
+      ['Đồng ý & nạp', 'Đồng ý và nạp xu'],
+      ['Từ chối', 'Từ chối yêu cầu'],
+    ] as const) {
+      await page.getByRole('button', { name: button }).click();
+      await expect(page.getByRole('dialog', { name: title })).toBeVisible();
+      await expectFitsAndReadable(page, title);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: title })).toBeHidden();
+    }
+
+    await page.getByRole('radio', { name: 'Tất cả' }).click();
+    await expectFitsAndReadable(page, 'all requests');
+
+    await page.goto('/topup/top_pending_demo');
+    await page.getByRole('button', { name: /Giả lập chuyển khoản/ }).click();
+    await expect(heading(/^Đã nạp/)).toBeVisible();
+    await expectFitsAndReadable(page, 'top-up paid');
+
+    await page.goto('/children/stu_01');
+    const tabs = page.getByRole('tab');
+    await expect(tabs.first()).toBeVisible();
+    for (const tab of await tabs.all()) {
+      await tab.click();
+      await expectFitsAndReadable(page, `child, ${await tab.textContent()}`);
+    }
+    await page.getByRole('button', { name: 'Khóa thẻ ngay' }).click();
+    await expect(page.getByText(/Khóa thẻ của Nguyễn Minh Anh\?/)).toBeVisible();
+    await expectFitsAndReadable(page, 'lock the card');
+  });
 });

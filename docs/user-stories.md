@@ -713,7 +713,7 @@ BR-02 and BR-04 to BR-14 are covered by the stories that name them.
 | NFR-USE-01-AC1 | Given any screen, when it is shown, then all text is Vietnamese, and wallet, top-up and order totals show credits and VND.          | review; `node scripts/lint-copy.mjs` finds broken text |
 | NFR-USE-02-AC1 | Given 2 different items of up to the PIN threshold, when a cashier rings them up, then it takes the scan and at most 3 taps.        | manual                                                 |
 | NFR-USE-03-AC1 | Given the POS and the kiosk, when their buttons are measured, then each is at least 48 × 48 px.                                     | test                                                   |
-| NFR-USE-04-AC1 | Given the parent app at 360 px wide, when each screen is opened, then nothing scrolls sideways and text contrast is at least 4.5:1. | manual                                                 |
+| NFR-USE-04-AC1 | Given the parent app at 360 px wide, when each screen is opened, then nothing scrolls sideways and text contrast is at least 4.5:1. | test                                                   |
 
 ### Maintainability and setup
 

@@ -80,7 +80,7 @@ export default function TopUpsPage() {
             <THead>
               <tr>
                 <TH>Học sinh</TH>
-                <TH>Thời gian</TH>
+                <TH className="hidden sm:table-cell">Thời gian</TH>
                 <TH align="right">Số xu</TH>
                 <TH>Trạng thái</TH>
               </tr>
@@ -111,8 +111,12 @@ export default function TopUpsPage() {
                         )}
                       </div>
                     )}
+                    {/* On a phone the time moves here, so the table fits (NFR-USE-04). */}
+                    <p className="mt-1 text-[0.8125rem] tabular text-ink-muted sm:hidden">
+                      {formatWhen(topUp.createdAt)}
+                    </p>
                   </TD>
-                  <TD muted className="tabular">
+                  <TD muted className="tabular hidden sm:table-cell">
                     {formatWhen(topUp.createdAt)}
                   </TD>
                   <TD align="right">
