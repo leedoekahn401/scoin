@@ -7,6 +7,7 @@ import {
   QRCodeReader,
   RGBLuminanceSource,
 } from '@zxing/library';
+import axe from 'axe-core';
 
 /** Every seeded demo account shares this password. */
 export const DEMO_PASSWORD = 'demo1234';
@@ -103,4 +104,42 @@ export async function expectTouchTargets(page: Page, screen: string) {
   });
   expect(measured, `${screen}: no button found`).toBeGreaterThan(0);
   expect.soft(small, `${screen}: buttons under 48 × 48 px`).toEqual([]);
+}
+
+/** Nothing scrolls sideways and all text has a contrast of at least 4.5:1 (NFR-USE-04). */
+export async function expectFitsAndReadable(page: Page, screen: string) {
+  await settle(page);
+  const sideways = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('*')]
+      .filter((el) => {
+        const { overflowX } = getComputedStyle(el);
+        const scrolls = el === document.documentElement || /auto|scroll/.test(overflowX);
+        return scrolls && el.scrollWidth > el.clientWidth + 1;
+      })
+      .map(
+        (el) =>
+          `${el.getAttribute('aria-label') ?? el.tagName}: ${el.scrollWidth} in ${el.clientWidth} px`,
+      ),
+  );
+  expect.soft(sideways, `${screen}: scrolls sideways`).toEqual([]);
+
+  await page.evaluate(axe.source);
+  const { checked, pale } = await page.evaluate(async () => {
+    const { axe } = window as unknown as { axe: typeof import('axe-core') };
+    // WCAG lets large text go down to 3:1; the criterion does not.
+    const contrastRatio = { normal: { expected: 4.5 }, large: { expected: 4.5 } };
+    axe.configure({ checks: [{ id: 'color-contrast', options: { contrastRatio } }] });
+    const { passes, violations } = await axe.run({ runOnly: ['color-contrast'] });
+    return {
+      checked: passes.flatMap((rule) => rule.nodes).length,
+      pale: violations.flatMap((rule) =>
+        rule.nodes.map((node) => {
+          const { fgColor, bgColor, contrastRatio } = node.any[0]!.data;
+          return `${node.html.slice(0, 120)}: ${fgColor} on ${bgColor} = ${contrastRatio}`;
+        }),
+      ),
+    };
+  });
+  expect(checked, `${screen}: no text checked`).toBeGreaterThan(0);
+  expect.soft(pale, `${screen}: contrast under 4.5:1`).toEqual([]);
 }
