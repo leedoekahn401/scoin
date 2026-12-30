@@ -1,5 +1,7 @@
 import { expect, test, type Page } from './fixtures';
 
+import { expectTouchTargets } from './helpers';
+
 /** Taps a demo card on the idle screen and enters the PIN on the pad. */
 async function scanAndUnlock(page: Page, student: string, pin = '1234') {
   await page.goto('/');
@@ -120,4 +122,40 @@ test('kiosk offers the webcam scanner as a fallback', async ({ page }) => {
   await webcam.getByRole('button', { name: 'Đóng' }).first().click();
   await expect(webcam).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Quét thẻ học sinh để bắt đầu' })).toBeVisible();
+});
+
+test('every button of the kiosk is at least 48 × 48 px (NFR-USE-03-AC1)', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Nguyễn Minh Anh' })).toBeVisible();
+  await expectTouchTargets(page, 'scan');
+
+  // No camera on this machine, so the dialog also shows its retry button.
+  await page.getByRole('button', { name: 'Quét bằng camera' }).click();
+  await expect(page.getByRole('button', { name: 'Thử lại' })).toBeVisible();
+  await expectTouchTargets(page, 'webcam');
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Nguyễn Minh Anh' }).click();
+  await expect(page.getByText('Nhập mã PIN', { exact: true })).toBeVisible();
+  await expectTouchTargets(page, 'PIN');
+
+  await scanAndUnlock(page, 'Nguyễn Minh Anh');
+  await expect(page.getByText('Số dư của bạn')).toBeVisible();
+  await expectTouchTargets(page, 'balance');
+
+  await page.getByRole('button', { name: 'Xin phụ huynh thêm xu' }).click();
+  await page.getByRole('button', { name: /20xu/ }).click();
+  await expectTouchTargets(page, 'request');
+  await page.getByRole('button', { name: 'Gửi yêu cầu 20 xu' }).click();
+  await expect(page.getByText('Đã gửi yêu cầu 20 xu')).toBeVisible();
+  await expectTouchTargets(page, 'sent');
+
+  // An unknown card ends on the message screen.
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Nguyễn Minh Anh' })).toBeVisible();
+  await page.keyboard.type('khong-co-the-nay');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Quay lại' })).toBeVisible();
+  await expectTouchTargets(page, 'message');
 });

@@ -196,7 +196,7 @@ export default function SellPage() {
           tone="danger"
           title="Không tải được thực đơn"
           action={
-            <Button size="sm" onClick={() => menuQuery.refetch()} leadingIcon={<RefreshCw />}>
+            <Button size="lg" onClick={() => menuQuery.refetch()} leadingIcon={<RefreshCw />}>
               Thử lại
             </Button>
           }
@@ -267,7 +267,7 @@ export default function SellPage() {
                   tone="danger"
                   title="Mất kết nối"
                   action={
-                    <Button size="sm" onClick={startCharge}>
+                    <Button size="lg" onClick={startCharge}>
                       Thử lại
                     </Button>
                   }
@@ -306,7 +306,7 @@ export default function SellPage() {
         title="Không thể thanh toán"
         size="sm"
         footer={
-          <Button variant="primary" onClick={() => setDecline(null)}>
+          <Button variant="primary" size="lg" onClick={() => setDecline(null)}>
             Đã hiểu
           </Button>
         }

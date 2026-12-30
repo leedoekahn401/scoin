@@ -66,3 +66,41 @@ export async function readQr(svg: Locator): Promise<string> {
   const source = new RGBLuminanceSource(Uint8ClampedArray.from(gray), size, size);
   return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText();
 }
+
+/** Lets opening dialogs and fades end, so sizes and colors are the final ones. */
+async function settle(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(
+              (a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity,
+            ).length,
+      ),
+    )
+    .toBe(0);
+}
+
+/** Every button and link on the screen is at least 48 × 48 px (NFR-USE-03). */
+export async function expectTouchTargets(page: Page, screen: string) {
+  await settle(page);
+  const { measured, small } = await page.evaluate(() => {
+    const targets = [...document.querySelectorAll<HTMLElement>('button, a[href], [role="button"]')]
+      .map((el) => ({ el, box: el.getBoundingClientRect() }))
+      .filter(({ el, box }) => box.width > 0 && el.checkVisibility({ visibilityProperty: true }));
+    return {
+      measured: targets.length,
+      small: targets
+        // Half a pixel of slack for fractional layout.
+        .filter(({ box }) => box.width < 47.5 || box.height < 47.5)
+        .map(({ el, box }) => {
+          const name = el.getAttribute('aria-label') ?? el.textContent?.trim();
+          return `${name}: ${Math.round(box.width)} × ${Math.round(box.height)}`;
+        }),
+    };
+  });
+  expect(measured, `${screen}: no button found`).toBeGreaterThan(0);
+  expect.soft(small, `${screen}: buttons under 48 × 48 px`).toEqual([]);
+}

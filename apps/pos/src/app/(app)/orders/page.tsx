@@ -85,7 +85,7 @@ export default function OrdersPage() {
           tone="danger"
           title="Không tải được danh sách đơn"
           action={
-            <Button size="sm" onClick={() => refetch()}>
+            <Button size="lg" onClick={() => refetch()}>
               Thử lại
             </Button>
           }
@@ -118,6 +118,7 @@ export default function OrdersPage() {
             value={search}
             onChange={setSearch}
             placeholder="Tìm theo tên học sinh"
+            inputSize="lg"
             className="max-w-sm"
           />
         </div>
@@ -170,7 +171,7 @@ export default function OrdersPage() {
                   </TD>
                   <TD align="right">
                     {canVoidOrder(order) && (
-                      <Button variant="danger" size="sm" onClick={() => setVoidTarget(order)}>
+                      <Button variant="danger" size="lg" onClick={() => setVoidTarget(order)}>
                         Hủy đơn
                       </Button>
                     )}
@@ -195,6 +196,7 @@ export default function OrdersPage() {
             : undefined
         }
         destructive
+        buttonSize="lg"
         reasonLabel="Lý do hủy"
         confirmLabel="Hủy đơn"
         loading={voidMutation.isPending}

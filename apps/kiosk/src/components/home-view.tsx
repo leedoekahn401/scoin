@@ -101,7 +101,14 @@ export function HomeView({ onGoRequest }: Props) {
         <LoadingBlock className="flex-1" />
       ) : error ? (
         <div className="p-8">
-          <Notice tone="danger" action={<Button onClick={() => refetch()}>Thử lại</Button>}>
+          <Notice
+            tone="danger"
+            action={
+              <Button size="lg" onClick={() => refetch()}>
+                Thử lại
+              </Button>
+            }
+          >
             {errorMessage(error)}
           </Notice>
         </div>

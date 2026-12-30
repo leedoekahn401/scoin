@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from './fixtures';
 
-import { qrMatrix, signIn, signInCashier } from './helpers';
+import { expectTouchTargets, qrMatrix, signIn, signInCashier } from './helpers';
 
 /** Picks a seeded card from the demo list, the stand-in for a physical scan. */
 async function pickDemoCard(page: Page, label: string) {
@@ -304,4 +304,62 @@ test.describe('touch screen', () => {
     await page.getByRole('button', { name: 'Đơn mới' }).tap();
     await expect(page.getByText('Quét thẻ học sinh')).toBeVisible();
   });
+});
+
+test('every button of the POS is at least 48 × 48 px (NFR-USE-03-AC1)', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/login');
+  await expect(page.getByRole('button', { name: 'Đăng nhập' })).toBeVisible();
+  await expectTouchTargets(page, 'sign-in');
+
+  await signInCashier(page);
+  await expectTouchTargets(page, 'sell, no card');
+
+  // No camera on this machine, so the dialog also shows its retry button.
+  await page.getByRole('button', { name: 'Dùng camera' }).click();
+  await expect(page.getByRole('button', { name: 'Thử lại' })).toBeVisible();
+  await expectTouchTargets(page, 'webcam');
+  await page.keyboard.press('Escape');
+
+  await pickDemoCard(page, 'Nguyễn Gia Bảo · 8A1');
+  await expect(page.getByText('Lớp 8A1')).toBeVisible();
+  await page.getByRole('button', { name: /Cơm gà/ }).click();
+  await page.getByRole('button', { name: /Phở bò/ }).click();
+  await expectTouchTargets(page, 'sell, card and cart');
+
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Thu 65 xu' }).click();
+  await enterPin(page, '1234');
+  await expect(page.getByText('Mất kết nối')).toBeVisible();
+  await expectTouchTargets(page, 'connection lost');
+  await context.setOffline(false);
+
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  await expect(page.getByRole('dialog', { name: 'Học sinh nhập mã PIN' })).toBeVisible();
+  await expectTouchTargets(page, 'PIN');
+  await enterPin(page, '1234');
+  await expect(page.getByText('Đã thanh toán 65 xu')).toBeVisible();
+  await expectTouchTargets(page, 'paid');
+  await page.getByRole('button', { name: 'Đơn mới' }).click();
+
+  await pickDemoCard(page, 'Nguyễn Minh Anh · 6A1');
+  await expect(page.getByText('Lớp 6A1')).toBeVisible();
+  await page.getByRole('button', { name: /Phở bò/ }).click();
+  await page.getByRole('button', { name: 'Thu 35 xu' }).click();
+  const decline = page.getByRole('dialog', { name: 'Không thể thanh toán' });
+  await expect(decline).toBeVisible();
+  await expectTouchTargets(page, 'declined');
+  await decline.getByRole('button', { name: 'Đã hiểu' }).click();
+
+  await page.getByRole('link', { name: 'Đơn hôm nay' }).click();
+  await expect(page.getByRole('button', { name: 'Hủy đơn' }).first()).toBeVisible();
+  await page.getByPlaceholder('Tìm theo tên học sinh').fill('Nguyễn');
+  await expect(page.getByRole('button', { name: 'Xóa tìm kiếm' })).toBeVisible();
+  await expectTouchTargets(page, 'orders of today');
+  await page.getByRole('button', { name: 'Hủy đơn' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Hủy đơn hàng' })).toBeVisible();
+  await expectTouchTargets(page, 'void');
 });

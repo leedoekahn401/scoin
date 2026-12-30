@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '../lib/cn';
-import { Button } from './button';
+import { Button, type ButtonSize } from './button';
 import { Field, Textarea } from './form';
 
 /**
@@ -100,7 +100,8 @@ export function Modal({
             onClick={onClose}
             disabled={closeDisabled}
             aria-label="Đóng"
-            className="workbook-press -mr-1 flex size-8 shrink-0 items-center justify-center rounded-[var(--ui-radius-sm)] text-ink-muted hover:bg-paper-bg hover:text-ink-fg disabled:opacity-50"
+            // 48 px to touch (NFR-USE-03); the margins keep the header as low as a 32 px button would.
+            className="workbook-press -my-2 -ml-2 -mr-3 flex size-12 shrink-0 items-center justify-center rounded-[var(--ui-radius-sm)] text-ink-muted hover:bg-paper-bg hover:text-ink-fg disabled:opacity-50"
           >
             <X className="size-4" />
           </button>
@@ -133,6 +134,7 @@ export function ConfirmDialog({
   cancelLabel = 'Hủy',
   destructive,
   loading,
+  buttonSize,
   reasonLabel,
   reasonPlaceholder,
   children,
@@ -146,6 +148,8 @@ export function ConfirmDialog({
   cancelLabel?: string;
   destructive?: boolean;
   loading?: boolean;
+  /** `lg` on touch screens (NFR-USE-03). */
+  buttonSize?: ButtonSize;
   reasonLabel?: string;
   reasonPlaceholder?: string;
   children?: ReactNode;
@@ -164,11 +168,12 @@ export function ConfirmDialog({
       closeDisabled={loading}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={loading}>
+          <Button variant="ghost" size={buttonSize} onClick={onClose} disabled={loading}>
             {cancelLabel}
           </Button>
           <Button
             data-primary
+            size={buttonSize}
             variant={destructive ? 'danger' : 'primary'}
             loading={loading}
             disabled={needsReason && reason.trim().length === 0}
