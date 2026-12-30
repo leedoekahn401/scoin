@@ -14,9 +14,11 @@ Keep the working notes in the current task unless the change calls for a persist
 
 Find the relevant rule or use case in [SRS v1.3](srs/schoolcoin-srs-v1.3.md). Consult [user stories](user-stories.md) for scenarios and [ADRs](adr/) for technical decisions. Inspect the affected entry point, contracts, implementation, and tests. Keep observed behavior distinct from required behavior.
 
-- **New or changed behavior** — State who needs the change, why, and which outcomes differ from the current spec. Record the agreed change before implementing it.
+- **New or changed behavior** — State who needs the change, why, and which outcomes differ from the current spec. Once the change is agreed, update in this order: SRS → acceptance criteria → tests → code.
 - **Bug fix** — Identify the violated rule and reproduce the failure. Use the same check before and after the fix.
 - **Refactor** — Capture current inputs, outputs, and side effects before editing. Use existing tests or add a characterization test where coverage is missing. Keep business rule changes separate.
+
+**Trace the impact** — When an FR, NFR, or BR changes, search the whole repository for its ID (`git grep -n "BR-08"`). Open every story that names it, then search for those stories' AC IDs to find the tests. Check the code behind them too, since code does not always name the ID. List what must change and what stays the same. `pnpm trace:ac` does not read the SRS, so it cannot report a story left out of date.
 
 **Challenge the spec** — Before implementation, look for counterexamples, conflicts between business rules, and undefined outcomes when workflows interact.
 
@@ -78,7 +80,7 @@ Use one status per AC. Group criteria that share evidence.
 - **FAIL** — The observed result contradicts the criterion. Give the expected and actual results and reproduction steps.
 - **UNVERIFIED** — Evidence is missing or partial. State what remains unknown and which check would resolve it.
 
-Report the number of passing criteria, required check results, and remaining risks. Mark implementation complete only when every required AC and mandatory check passes. For an accepted rule change, update the governing spec and link the decision, implementation, and tests.
+Report the number of passing criteria, required check results, and remaining risks. Mark implementation complete only when every required AC and mandatory check passes. For an accepted rule change, link the decision, the updated SRS requirement, implementation, and tests.
 
 ## Example: a lost POS charge response
 
