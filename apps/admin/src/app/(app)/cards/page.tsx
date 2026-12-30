@@ -1,7 +1,8 @@
 'use client';
 
-import { useApi } from '@schoolcoin/api-client/react';
+import { useApi, useSession } from '@schoolcoin/api-client/react';
 import type { StudentListItem } from '@schoolcoin/types';
+import { Capability, can } from '@schoolcoin/types';
 import {
   Badge,
   Button,
@@ -30,9 +31,14 @@ import { Suspense, useMemo, useState } from 'react';
 
 import { PrintCard } from '@/components/a/print-card';
 import { useDebouncedValue } from '@/components/a/use-debounced';
+import { ForbiddenNotice } from '@/components/b/forbidden-notice';
 import { queryKeys } from '@/lib/query-keys';
 
 export default function CardsPage() {
+  const { user } = useSession();
+  if (!can(user?.role, Capability.MANAGE_STUDENTS)) {
+    return <ForbiddenNotice title="In thẻ học sinh" />;
+  }
   return (
     <Suspense fallback={<LoadingBlock className="min-h-80" />}>
       <CardsScreen />

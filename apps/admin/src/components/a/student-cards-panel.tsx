@@ -68,9 +68,11 @@ export function StudentCardsPanel({ studentId, cards }: { studentId: string; car
         title="Thẻ"
         description="Mỗi học sinh có một thẻ đang dùng"
         actions={
-          <LinkButton href={`/cards?ids=${studentId}`} size="sm">
-            In thẻ
-          </LinkButton>
+          editable && (
+            <LinkButton href={`/cards?ids=${studentId}`} size="sm">
+              In thẻ
+            </LinkButton>
+          )
         }
       />
       <div className="flex flex-col gap-4 px-5 py-5">

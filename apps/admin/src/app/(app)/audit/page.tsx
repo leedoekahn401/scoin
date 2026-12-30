@@ -1,7 +1,8 @@
 'use client';
 
-import { useApi } from '@schoolcoin/api-client/react';
+import { useApi, useSession } from '@schoolcoin/api-client/react';
 import type { AuditLogQuery } from '@schoolcoin/types';
+import { Capability, can } from '@schoolcoin/types';
 import {
   Button,
   EmptyState,
@@ -23,6 +24,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { AuditChanges } from '@/components/a/audit-changes';
+import { ForbiddenNotice } from '@/components/b/forbidden-notice';
 import { queryKeys } from '@/lib/query-keys';
 
 const ACTION_GROUPS: Record<string, string[]> = {
@@ -52,6 +54,14 @@ const ACTION_OPTIONS = [
 const PAGE_SIZE = 25;
 
 export default function AuditPage() {
+  const { user } = useSession();
+  if (!can(user?.role, Capability.VIEW_AUDIT_LOG)) {
+    return <ForbiddenNotice title="Nhật ký thao tác" />;
+  }
+  return <AuditScreen />;
+}
+
+function AuditScreen() {
   const api = useApi();
   const [group, setGroup] = useState<string>('all');
   const [actorId, setActorId] = useState('');
