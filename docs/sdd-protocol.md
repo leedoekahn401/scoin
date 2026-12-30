@@ -18,7 +18,7 @@ Find the relevant rule or use case in [SRS v1.5](srs/schoolcoin-srs-v1.5.md). Co
 - **Bug fix** — Identify the violated rule and reproduce the failure. Use the same check before and after the fix.
 - **Refactor** — Capture current inputs, outputs, and side effects before editing. Use existing tests or add a characterization test where coverage is missing. Keep business rule changes separate.
 
-**Trace the impact** — When an FR, NFR, or BR changes, search the whole repository for its ID (`git grep -n "BR-08"`). Open every story that names it, then search for those stories' AC IDs to find the tests. Check the code behind them too, since code does not always name the ID. List what must change and what stays the same. `pnpm trace:ac` does not read the SRS, so it cannot report a story left out of date.
+**Trace the impact** — When an FR, NFR, or BR changes, search the whole repository for its ID (`git grep -n "BR-08"`). Open every story that names it, then search for those stories' AC IDs to find the tests. Check the code behind them too, since code does not always name the ID. List what must change and what stays the same. `pnpm trace:ac` reads only the requirement IDs from the SRS, not their text, so it cannot report a story left out of date.
 
 **Challenge the spec** — Before implementation, look for counterexamples, conflicts between business rules, and undefined outcomes when workflows interact.
 
@@ -41,6 +41,8 @@ Read the area-specific guidance linked from [AGENTS.md](../AGENTS.md) before wri
 For each AC, identify the scenario, test level, and assertions that prove each expected effect. Reuse existing coverage. Choose unit tests for isolated rules, API integration tests for persistence and transactions, and screen tests for user interactions. A rule the server owns needs a test in `apps/api` because `e2e/` uses a mock API.
 
 **Money movements** — Test retries, concurrent requests, rollback, and consistency between balances and ledger entries. For each check that does not apply, explain why.
+
+**Criteria that cover a whole set** — When an AC says "every", "any", "all", "only" or "any other", test every member of the set (each page, role or endpoint), not one example. Take the list from the code that defines it where possible. Otherwise write it out in the test and check it against that code.
 
 **Database safety** — Before any API e2e run, including a single targeted test, verify that `DATABASE_URL` points to a disposable test database. [Setup](../apps/api/test/setup.ts) resets the database and only checks whether the URL contains `test`.
 
