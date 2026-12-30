@@ -23,9 +23,8 @@ const STUDENTS: SeedStudent[] = [
     fullName: 'Nguyễn Minh Khang',
     className: '7A1',
     cardCode: 'DEMOKHANG7A1CARD',
+    // No limit or alert: the parent sets them in step 2 of docs/demo-script.md.
     parents: ['parentAn', 'parentBinh'],
-    dailyLimitCredits: 40,
-    lowBalanceThreshold: 20,
   },
   {
     studentCode: 'HS0002',
