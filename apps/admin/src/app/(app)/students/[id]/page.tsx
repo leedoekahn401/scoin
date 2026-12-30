@@ -127,7 +127,8 @@ export default function StudentDetailPage() {
         <StudentCardsPanel studentId={data.id} cards={data.cards} />
         <StudentPinPanel student={data} />
         <StudentFamilyPanel student={data} />
-        <StudentTransactionsPanel studentId={data.id} />
+        {/* The API gives the wallet history to the council admin only. */}
+        {editable && <StudentTransactionsPanel studentId={data.id} />}
       </div>
 
       {editOpen && <StudentDialog student={data} onClose={() => setEditOpen(false)} />}

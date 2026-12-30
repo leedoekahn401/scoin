@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+
 import { expect, test, type Locator, type Page } from './fixtures';
 
 import { DEMO_PASSWORD, readQr, signIn, signInAdmin } from './helpers';
@@ -584,6 +587,84 @@ test('manager maintains the menu (US-MGR-01-AC1, US-AUTH-01-AC5)', async ({ page
   await page.goto('/money/refunds');
   await expect(page.getByRole('heading', { name: 'Hoàn tiền & điều chỉnh' })).toBeVisible();
   await expect(page.getByPlaceholder('Tìm học sinh theo tên hoặc mã…')).toHaveCount(0);
+});
+
+// Every page of the admin app, read from its route folders, so a new page is checked too.
+const STUDENT_PAGE = '/students/stu_01';
+const ADMIN_PATHS = readdirSync(join(__dirname, '../apps/admin/src/app/(app)'), {
+  recursive: true,
+  encoding: 'utf8',
+})
+  .filter((file) => basename(file) === 'page.tsx')
+  .map((file) => (file === 'page.tsx' ? '/' : `/${dirname(file)}`))
+  .map((path) => (path === '/students/[id]' ? STUDENT_PAGE : path));
+
+// The pages each role may use (SRS 4.12), written out apart from the code that enforces them.
+const MONEY_PATHS = ['/money/cash', '/money/unmatched', '/money/review', '/money/refunds'];
+for (const [email, allowed] of Object.entries<string[]>({
+  'admin@schoolcoin.vn': ADMIN_PATHS,
+  'ketoan@schoolcoin.vn': ['/', '/students', STUDENT_PAGE, ...MONEY_PATHS, '/reports'],
+  'quanly@schoolcoin.vn': ['/', '/menu', '/orders', '/reports', '/staff'],
+})) {
+  const denied = ADMIN_PATHS.filter((path) => !allowed.includes(path));
+
+  test(`${email} has a menu of exactly the allowed sections and can open each (US-AUTH-01-AC5)`, async ({
+    page,
+  }) => {
+    await signInAdmin(page, email);
+    const links = await page
+      .getByRole('navigation')
+      .getByRole('link')
+      .evaluateAll((all) => all.map((link) => link.getAttribute('href')));
+    // A student's page opens from the list, not from the menu.
+    expect
+      .soft(links.sort(), 'menu')
+      .toEqual(allowed.filter((path) => path !== STUDENT_PAGE).sort());
+
+    const main = page.getByRole('main');
+    for (const path of allowed) {
+      await page.goto(path);
+      await expect.soft(main.getByRole('heading', { level: 1 }), path).toBeVisible();
+      // A refusal from the server shows only after loading.
+      await expect.soft(main.locator('.animate-spin'), path).toHaveCount(0);
+      await expect.soft(main.getByText(/^Bạn không có quyền/), path).toHaveCount(0);
+    }
+  });
+
+  if (denied.length === 0) continue;
+  test(`${email} finds no data or form at any other address (US-AUTH-01-AC5)`, async ({ page }) => {
+    await signInAdmin(page, email);
+    const main = page.getByRole('main');
+    for (const path of denied) {
+      await page.goto(path);
+      await expect.soft(main.getByText(/^Bạn không có quyền/), path).toBeVisible();
+      await expect.soft(main.locator('input, select, textarea, table'), path).toHaveCount(0);
+      // "Thử lại" only repeats the refused request; any other button could open a form.
+      await expect
+        .soft(main.getByRole('button').filter({ hasNotText: 'Thử lại' }), path)
+        .toHaveCount(0);
+    }
+  });
+}
+
+test('only the admin gets the print link and wallet history on a student page', async ({
+  page,
+}) => {
+  const printLink = page.getByRole('main').getByRole('link', { name: 'In thẻ' });
+  const history = page.getByRole('heading', { name: 'Lịch sử ví' });
+  await signInAdmin(page);
+  await page.goto(STUDENT_PAGE);
+  await expect(printLink).toHaveAttribute('href', '/cards?ids=stu_01');
+  await expect(history).toBeVisible();
+
+  await page.getByRole('button', { name: 'Đăng xuất' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await signInAdmin(page, 'ketoan@schoolcoin.vn');
+  await page.goto(STUDENT_PAGE);
+  await expect(page.getByText('Mỗi học sinh có một thẻ đang dùng')).toBeVisible();
+  await expect(printLink).toHaveCount(0);
+  // The API gives the history to the admin only; the mock API would let the accountant read it.
+  await expect(history).toHaveCount(0);
 });
 
 test('manager filters today orders and voids one with a reason (US-MGR-03-AC1, US-MGR-03-AC3)', async ({

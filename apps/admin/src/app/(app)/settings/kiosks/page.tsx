@@ -1,7 +1,8 @@
 'use client';
 
-import { useApi } from '@schoolcoin/api-client/react';
+import { useApi, useSession } from '@schoolcoin/api-client/react';
 import type { CreateKioskDeviceResult } from '@schoolcoin/types';
+import { Capability, can } from '@schoolcoin/types';
 import {
   Badge,
   Button,
@@ -30,9 +31,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { CopyButton } from '@/components/a/copy-button';
+import { ForbiddenNotice } from '@/components/b/forbidden-notice';
 import { queryKeys } from '@/lib/query-keys';
 
 export default function KiosksPage() {
+  const { user } = useSession();
+  if (!can(user?.role, Capability.MANAGE_SETTINGS)) {
+    return <ForbiddenNotice title="Thiết bị kiosk" />;
+  }
+  return <KiosksScreen />;
+}
+
+function KiosksScreen() {
   const api = useApi();
   const queryClient = useQueryClient();
   const [registerOpen, setRegisterOpen] = useState(false);

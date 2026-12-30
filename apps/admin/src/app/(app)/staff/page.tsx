@@ -28,6 +28,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { StaffDialog } from '@/components/a/staff-dialog';
+import { ForbiddenNotice } from '@/components/b/forbidden-notice';
 import { queryKeys } from '@/lib/query-keys';
 
 type RoleFilter = 'all' | StaffRole;
@@ -36,6 +37,14 @@ type StaffRole = Exclude<Role, 'PARENT'>;
 const ALL_ROLES: StaffRole[] = ['ADMIN', 'ACCOUNTANT', 'CAFE_MANAGER', 'CASHIER'];
 
 export default function StaffPage() {
+  const { user } = useSession();
+  if (!can(user?.role, Capability.MANAGE_CASHIERS)) {
+    return <ForbiddenNotice title="Nhân sự & vai trò" />;
+  }
+  return <StaffScreen />;
+}
+
+function StaffScreen() {
   const api = useApi();
   const { user } = useSession();
   const canManageStaff = can(user?.role, Capability.MANAGE_STAFF);

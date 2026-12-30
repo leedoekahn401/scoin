@@ -33,6 +33,7 @@ import { useState } from 'react';
 import { StudentDialog } from '@/components/a/student-dialog';
 import { StudentImportDialog } from '@/components/a/student-import-dialog';
 import { useDebouncedValue } from '@/components/a/use-debounced';
+import { ForbiddenNotice } from '@/components/b/forbidden-notice';
 import { queryKeys } from '@/lib/query-keys';
 
 type StatusFilter = 'active' | 'inactive';
@@ -43,6 +44,14 @@ const STATUS_OPTIONS = [
 ] as const;
 
 export default function StudentsPage() {
+  const { user } = useSession();
+  if (!can(user?.role, Capability.MANAGE_STUDENTS) && !can(user?.role, Capability.MANAGE_MONEY)) {
+    return <ForbiddenNotice title="Học sinh" />;
+  }
+  return <StudentsScreen />;
+}
+
+function StudentsScreen() {
   const api = useApi();
   const router = useRouter();
   const { user } = useSession();
