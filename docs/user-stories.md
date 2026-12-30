@@ -1,6 +1,6 @@
 # User stories
 
-The requirements of [SRS v1.4](srs/schoolcoin-srs-v1.4.md) rewritten as user stories, one epic per
+The requirements of [SRS v1.5](srs/schoolcoin-srs-v1.5.md) rewritten as user stories, one epic per
 actor. Each story names the requirements it covers (FR, BR, UC), its priority (**M** must, **S**
 should, **C** could), its sprint from the [backlog](backlog.md) and where it shows up.
 
@@ -73,7 +73,7 @@ password, **so that** only I can use my account.
 - **US-AUTH-01-AC4** Given my role lacks a permission, when I call one of its endpoints, then I get `403` and nothing changes; without a token I get `401`. [FR-AUTH-04, NFR-SEC-04]
 - **US-AUTH-01-AC5** Given my role, when I open the admin app, then the menu lists only the sections my role may use, and the address of any other section shows no data or form. [FR-AUTH-04]
 - **US-AUTH-01-AC6** Given an account whose role does not belong to the app (admin at the POS, parent in the admin app), when I sign in there, then I am refused and stay on `/login`. [FR-AUTH-04]
-- **US-AUTH-01-AC7** Given I am signed out, when I open a page that needs an account, then I am sent to `/login`. [FR-AUTH-01]
+- **US-AUTH-01-AC7** Given I am signed out, when I open a page that needs an account, then I am sent to `/login`. [FR-AUTH-04]
 
 ### US-AUTH-02 Set my password the first time
 
@@ -268,7 +268,7 @@ stay in control of what they get.
 `M` · Sprint 2 · FR-KIO-01, FR-KIO-06, BR-11 · UC-10 · Kiosk
 
 - **US-KIO-01-AC1** Given a registered kiosk and an active card, when I scan it and enter the right PIN, then I see my own wallet. [FR-KIO-01]
-- **US-KIO-01-AC2** Given a locked, replaced or unknown card, when I scan it, then I am told the card is not valid and to see the office. [FR-KIO-01]
+- **US-KIO-01-AC2** Given a locked, replaced or unknown card, when I scan it, then I am told the card is not valid and to see the office. [FR-KIO-01, FR-CTL-04]
 - **US-KIO-01-AC3** Given a wrong PIN, when I enter it, then I see how many tries are left and no wallet data. [FR-KIO-01, BR-11]
 - **US-KIO-01-AC4** Given 4 wrong PINs counted together with the POS, when the 5th is wrong, then the PIN is locked for 15 minutes at both, even for the right PIN, and works again afterwards (BR-11). [BR-11]
 - **US-KIO-01-AC5** Given a missing, unknown or revoked device key, when a kiosk endpoint is called, then it answers `401` and no student data. [FR-KIO-06]
@@ -420,12 +420,12 @@ and what they can still spend today, **so that** I know the card belongs to the 
 
 **As a** cafeteria manager, **I want** to void any cashier's order on the same day, **so that** I can fix mistakes my cashiers can't.
 
-`M` · Sprint 1 · FR-POS-07, BR-10 · UC-09 · Admin `/orders`, POS
+`M` · Sprint 1 · FR-POS-07, FR-POS-08, BR-10 · UC-09 · Admin `/orders`, POS
 
 - **US-MGR-03-AC1** Given any cashier's order from today, when I void it with a reason, then it is marked voided and the credits go back to the student. [FR-POS-07]
 - **US-MGR-03-AC2** Given an order from before 00:00 today (Vietnam time), when I void it, then it is refused. [FR-POS-07, BR-10, BR-03]
 - **US-MGR-03-AC3** Given no reason, when I try to void, then I cannot submit. [FR-POS-07]
-- **US-MGR-03-AC4** Given orders from several cashiers, when I open today's orders, then I see all of them. [FR-POS-07]
+- **US-MGR-03-AC4** Given orders from several cashiers, when I open today's orders, then I see all of them. [FR-POS-08]
 
 ### US-MGR-04 Manage cashier accounts
 
@@ -501,11 +501,11 @@ leaving student gets their money back.
 
 **As an** accountant, **I want** to post an adjustment with a reason, **so that** I can correct an error after the same-day void window.
 
-`M` · Sprint 3 · FR-WAL-04, BR-10, FR-WAL-03, BR-02 · Admin `/money/refunds`
+`M` · Sprint 3 · FR-RFD-02, FR-WAL-04, BR-10, FR-WAL-03, BR-02 · Admin `/money/refunds`
 
-- **US-ACC-05-AC1** Given a student, when I post a positive or negative amount with a reason, then a new adjustment entry changes the balance by that amount and is listed with my name. [FR-WAL-04, BR-10]
+- **US-ACC-05-AC1** Given a student, when I post a positive or negative amount with a reason, then a new adjustment entry changes the balance by that amount and is listed with my name. [FR-RFD-02, FR-WAL-04, BR-10]
 - **US-ACC-05-AC2** Given a negative amount larger than the balance, when I submit, then it is refused and the balance does not change. [FR-WAL-03, BR-02]
-- **US-ACC-05-AC3** Given an amount of 0, a fraction or no reason, when I submit, then it is refused. [FR-WAL-04, BR-01]
+- **US-ACC-05-AC3** Given an amount of 0, a fraction or no reason, when I submit, then it is refused. [FR-RFD-02, BR-01]
 
 ### US-ACC-06 Reconcile the money
 
@@ -626,7 +626,7 @@ PINs, users, roles, prices and settings, **so that** I can answer "who did this?
 - **US-SYS-01-AC1** Given a webhook without the right API key, when it arrives, then it gets `401` and nothing changes. [FR-TOP-03, NFR-SEC-03]
 - **US-SYS-01-AC2** Given a transfer whose content has the code of a pending top-up, when its webhook arrives, then the wallet gets ⌊VND / 1,000⌋ credits, the top-up becomes paid, and the answer is `200 {"success": true}`. [FR-TOP-04, BR-06]
 - **US-SYS-01-AC3** Given a SePay transaction already processed, when it is delivered again, even at the same moment, then the answer is still success and nothing changes (NFR-REL-03). [FR-TOP-03, NFR-REL-03]
-- **US-SYS-01-AC4** Given two different transfers with the same code, when both arrive, then the first pays the top-up and the second becomes an unmatched payment. [FR-TOP-06]
+- **US-SYS-01-AC4** Given two different transfers with the same code, when both arrive, then the first pays the top-up and the second becomes an unmatched payment. [FR-TOP-04, FR-TOP-06]
 - **US-SYS-01-AC5** Given a transfer with no code, an unknown code or the code of a cancelled top-up, when it arrives, then it becomes an unmatched payment and no wallet changes. [FR-TOP-06]
 - **US-SYS-01-AC6** Given an outgoing transfer, when it arrives, then it is stored, is not listed as unmatched and changes no wallet. [FR-TOP-03]
 
@@ -649,7 +649,7 @@ PINs, users, roles, prices and settings, **so that** I can answer "who did this?
 - **US-SYS-03-AC2** Given a balance, when anything other than a ledger entry tries to change it, then the database refuses (ADR 0006). [FR-WAL-02]
 - **US-SYS-03-AC3** Given a ledger entry, when anyone edits or deletes it, then the database refuses. [FR-WAL-04, FR-WAL-02]
 - **US-SYS-03-AC4** Given a movement that would take a student below 0, alone or among 20 at once, when it is posted, then it is refused and nothing is written. [FR-WAL-03, BR-02, NFR-REL-01]
-- **US-SYS-03-AC5** Given one business event (an order, a top-up, a refund), when it is posted twice, then the second is refused and the balance changes once. [NFR-REL-02, NFR-REL-03]
+- **US-SYS-03-AC5** Given one business event (an order, a top-up, a refund), when it is posted twice, then the second is refused and the balance changes once. [FR-WAL-02, NFR-REL-02, NFR-REL-03]
 - **US-SYS-03-AC6** Given the nightly check, when a balance differs from its ledger sum, then the council admins are emailed which wallet; when everything matches, nothing is sent. [FR-WAL-05]
 
 ---
@@ -732,7 +732,7 @@ BR-02 and BR-04 to BR-14 are covered by the stories that name them.
 
 ## Traceability
 
-Every functional requirement in SRS v1.4 §4 and the story that covers it.
+Every functional requirement in SRS v1.5 §4 and the story that covers it.
 
 | Area | Requirement → story                                                                                                                                                     |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -740,7 +740,7 @@ Every functional requirement in SRS v1.4 §4 and the story that covers it.
 | FAM  | 01 → US-ADM-04, US-AUTH-02 · 03 → US-ADM-04 · 04 → US-PAR-01, US-PAR-02 · 05 → US-ADM-04                                                                                |
 | WAL  | 01 → US-ADM-01 · 02 → US-SYS-03, US-PAR-02 · 03 → US-SYS-03, US-POS-04 · 04 → US-SYS-03, US-ACC-05 · 05 → US-SYS-03                                                     |
 | TOP  | 01, 02, 05 → US-PAR-03 · 03, 04 → US-SYS-01 · 06 → US-SYS-01, US-ACC-02 · 07 → US-ACC-02 · 08 → US-ACC-01 · 09 → US-PAR-03, US-SYS-02 · 10 → US-PAR-04 · 11 → US-PAR-03 |
-| POS  | 01, 02 → US-POS-01 · 03, 04 → US-POS-02 · 05 → US-POS-03 · 06 → US-POS-04 · 07 → US-POS-05, US-MGR-03 · 08 → US-POS-05 · 09 → US-POS-06                                 |
+| POS  | 01, 02 → US-POS-01 · 03, 04 → US-POS-02 · 05 → US-POS-03 · 06 → US-POS-04 · 07 → US-POS-05, US-MGR-03 · 08 → US-POS-05, US-MGR-03 · 09 → US-POS-06                      |
 | MENU | 01, 02 → US-MGR-01 · 03 → US-MGR-02                                                                                                                                     |
 | KIO  | 01, 06 → US-KIO-01 · 02 → US-KIO-02 · 03 → US-KIO-03 · 04 → US-KIO-04 · 05 → US-KIO-05                                                                                  |
 | REQ  | 01 → US-KIO-03 · 02, 03 → US-PAR-05 · 04 → US-SYS-02                                                                                                                    |
@@ -748,5 +748,5 @@ Every functional requirement in SRS v1.4 §4 and the story that covers it.
 | NOT  | 01 → US-PAR-09 · 02 → US-PAR-07 · 03 → US-PAR-09, US-PAR-08 · 04 → US-PAR-10                                                                                            |
 | ADM  | 01 → US-ADM-01 · 02 → US-ADM-02 · 03 → US-ADM-03 · 04 → US-ADM-05, US-MGR-04 · 05 → US-ADM-06 · 06 → US-ADM-07                                                          |
 | RPT  | 01 → US-MGR-05 · 02, 03, 04, 05 → US-ACC-06                                                                                                                             |
-| RFD  | 01 → US-ACC-04                                                                                                                                                          |
+| RFD  | 01 → US-ACC-04 · 02 → US-ACC-05                                                                                                                                         |
 | AUD  | 01, 02 → US-ADM-08                                                                                                                                                      |
