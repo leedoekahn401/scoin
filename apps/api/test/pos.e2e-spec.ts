@@ -133,7 +133,8 @@ describe('POS (UC-08, UC-09)', () => {
     it('shows balance and what is left of the daily limit (US-POS-02-AC3)', async () => {
       const s = await newStudent({ balance: 100, dailyLimit: 40 });
       await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]]));
-      expect(await pos.lookup(s.cardCode)).toMatchObject({
+      // toEqual, not toMatchObject: an extra field would show the cashier more than NFR-PRV-02 allows.
+      expect(await pos.lookup(s.cardCode)).toEqual({
         studentId: s.studentId,
         fullName: 'Học sinh thử',
         className: '6A',
