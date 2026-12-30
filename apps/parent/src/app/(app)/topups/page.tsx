@@ -76,7 +76,7 @@ export default function TopUpsPage() {
             }
           />
         ) : (
-          <Table>
+          <Table className="max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
             <THead>
               <tr>
                 <TH>Học sinh</TH>
