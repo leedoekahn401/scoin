@@ -455,6 +455,70 @@ describe('Admin menu routes (FR-MENU-01..03, BR-13)', () => {
     });
   });
 
+  describe('edit a category or an item and keep the fields that were not sent', () => {
+    it('shows the new category name and the new item name, category, image and availability, and keeps the rest (US-MGR-01-AC6)', async () => {
+      const categories = [{ ...categoryRow }, { ...secondCategoryRow }];
+      const item = { ...itemRow };
+      type Update = { where: { id: string }; data: object };
+      jest
+        .spyOn(prisma.menuCategory, 'findUnique')
+        .mockImplementation((({ where }: Update) =>
+          Promise.resolve(categories.find((c) => c.id === where.id) ?? null)) as never);
+      jest.spyOn(prisma.menuCategory, 'update').mockImplementation((({ where, data }: Update) =>
+        Promise.resolve(
+          Object.assign(
+            categories.find((c) => c.id === where.id)!,
+            data,
+          ),
+        )) as never);
+      jest
+        .spyOn(prisma.menuCategory, 'findMany')
+        .mockImplementation((() =>
+          Promise.resolve(
+            categories.map((c) => ({ ...c, items: item.categoryId === c.id ? [item] : [] })),
+          )) as never);
+      jest.spyOn(prisma.menuItem, 'findUnique').mockResolvedValue(itemRow as never);
+      jest
+        .spyOn(prisma.menuItem, 'update')
+        .mockImplementation((({ data }: Update) =>
+          Promise.resolve(Object.assign(item, data))) as never);
+
+      const itemEdit = {
+        name: 'Trà đào',
+        categoryId: secondCategoryRow.id,
+        imageUrl: 'https://cdn.schoolcoin.local/tea.jpg',
+        available: false,
+      };
+      await request(app)
+        .patch(`/api/v1/admin/menu/categories/${categoryRow.id}`)
+        .set(managerAuth)
+        .send({ name: 'Món nóng' })
+        .expect(200);
+      await request(app)
+        .patch(`/api/v1/admin/menu/items/${itemRow.id}`)
+        .set(managerAuth)
+        .send(itemEdit)
+        .expect(200);
+
+      const { body } = await request(app)
+        .get('/api/v1/admin/menu/categories')
+        .set(managerAuth)
+        .expect(200);
+      expect(body).toEqual([
+        { id: categoryRow.id, name: 'Món nóng', sortOrder: 0, archived: false, items: [] },
+        {
+          id: secondCategoryRow.id,
+          name: 'Đồ uống',
+          sortOrder: 1,
+          archived: false,
+          items: [
+            { id: itemRow.id, ...itemEdit, priceCredits: 30, soldOutDate: null, archived: false },
+          ],
+        },
+      ]);
+    });
+  });
+
   describe('mark and clear daily sold-out using Asia/Ho_Chi_Minh day (FR-MENU-03, BR-03)', () => {
     it('POST marks item sold out for VN today, DELETE clears it, and missing items return 404 (US-MGR-02-AC3)', async () => {
       jest.spyOn(prisma.menuItem, 'findUnique').mockResolvedValueOnce(null);

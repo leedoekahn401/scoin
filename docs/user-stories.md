@@ -409,6 +409,7 @@ and what they can still spend today, **so that** I know the card belongs to the 
 - **US-MGR-01-AC3** Given a category or an item, when I archive it, then it leaves the POS menu and can no longer be ordered. [FR-MENU-01]
 - **US-MGR-01-AC4** Given a new price, when it is saved, then new orders use it and past orders keep the old one (BR-13). [FR-MENU-02, BR-13]
 - **US-MGR-01-AC5** Given a price change, when it is saved, then the audit log has who changed it, and the price before and after. [FR-AUD-01]
+- **US-MGR-01-AC6** Given a category or an item, when I change the category's name, or the item's name, category, image or availability, then the menu page shows the new values and everything I did not change stays the same. [FR-MENU-01]
 
 ### US-MGR-02 Mark an item sold out
 
@@ -741,16 +742,16 @@ Every functional requirement in SRS v1.7 §4 and the story that covers it.
 | Area | Requirement → story                                                                                                                                                     |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | AUTH | 01 → US-AUTH-01 · 02 → US-AUTH-02, US-AUTH-06 · 03 → US-AUTH-03 · 04 → US-AUTH-01 · 05 → US-AUTH-04 · 06 → US-AUTH-05                                                   |
-| FAM  | 01 → US-ADM-04, US-AUTH-02 · 03 → US-ADM-04 · 04 → US-PAR-01, US-PAR-02 · 05 → US-ADM-04                                                                                |
-| WAL  | 01 → US-ADM-01 · 02 → US-SYS-03, US-PAR-02 · 03 → US-SYS-03, US-POS-04 · 04 → US-SYS-03, US-ACC-05 · 05 → US-SYS-03                                                     |
+| FAM  | 01 → US-ADM-04, US-AUTH-02 · 03 → US-ADM-04 · 04 → US-PAR-01, US-PAR-02, US-PAR-05, US-PAR-08 · 05 → US-ADM-04                                                          |
+| WAL  | 01 → US-ADM-01 · 02 → US-SYS-03, US-PAR-02 · 03 → US-SYS-03, US-POS-04, US-ACC-05 · 04 → US-SYS-03, US-ACC-05 · 05 → US-SYS-03                                          |
 | TOP  | 01, 02, 05 → US-PAR-03 · 03, 04 → US-SYS-01 · 06 → US-SYS-01, US-ACC-02 · 07 → US-ACC-02 · 08 → US-ACC-01 · 09 → US-PAR-03, US-SYS-02 · 10 → US-PAR-04 · 11 → US-PAR-03 |
-| POS  | 01, 02 → US-POS-01 · 03, 04 → US-POS-02 · 05 → US-POS-03 · 06 → US-POS-04 · 07 → US-POS-05, US-MGR-03 · 08 → US-POS-05, US-MGR-03 · 09 → US-POS-06                      |
+| POS  | 01, 02 → US-POS-01 · 03, 04 → US-POS-02 · 05 → US-POS-03 · 06 → US-POS-02, US-POS-04 · 07 → US-POS-05, US-MGR-03 · 08 → US-POS-05, US-MGR-03 · 09 → US-POS-06           |
 | MENU | 01, 02 → US-MGR-01 · 03 → US-MGR-02                                                                                                                                     |
 | KIO  | 01, 06 → US-KIO-01 · 02 → US-KIO-02 · 03 → US-KIO-03 · 04 → US-KIO-04 · 05 → US-KIO-05                                                                                  |
 | REQ  | 01 → US-KIO-03 · 02, 03 → US-PAR-05 · 04 → US-SYS-02                                                                                                                    |
 | CTL  | 01, 03 → US-PAR-06 · 02 → US-PAR-07 · 04 → US-PAR-08                                                                                                                    |
-| NOT  | 01 → US-PAR-09 · 02 → US-PAR-07 · 03 → US-PAR-09, US-PAR-08 · 04 → US-PAR-10                                                                                            |
+| NOT  | 01 → US-PAR-09 · 02 → US-PAR-07 · 03 → US-PAR-03, US-PAR-08, US-PAR-09 · 04 → US-PAR-10                                                                                 |
 | ADM  | 01 → US-ADM-01 · 02 → US-ADM-02 · 03 → US-ADM-03 · 04 → US-ADM-05, US-MGR-04 · 05 → US-ADM-06 · 06 → US-ADM-07                                                          |
 | RPT  | 01 → US-MGR-05 · 02, 03, 04, 05 → US-ACC-06                                                                                                                             |
 | RFD  | 01 → US-ACC-04 · 02 → US-ACC-05                                                                                                                                         |
-| AUD  | 01, 02 → US-ADM-08                                                                                                                                                      |
+| AUD  | 01 → US-ADM-08, US-MGR-01 · 02 → US-ADM-08                                                                                                                              |
