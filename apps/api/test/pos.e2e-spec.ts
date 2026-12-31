@@ -8,6 +8,7 @@ import { vnToday } from '../src/common/utils/vn-day';
 import { financeService as finance } from '../src/modules/finance/finance.service';
 import { kioskService as kiosk } from '../src/modules/kiosk/kiosk.service';
 import { posService as pos } from '../src/modules/pos/pos.service';
+import { topupsService as topups } from '../src/modules/topups/topups.service';
 import { walletService as wallets } from '../src/modules/wallet/wallet.service';
 import { mailService } from '../src/modules/notifications/mail.service';
 import { prisma } from '../src/prisma';
@@ -453,6 +454,29 @@ describe('POS (UC-08, UC-09)', () => {
 
     await adjust(5); // 30, re-armed
     await adjust(-5); // 25, but not by a purchase
+    expect(await alerts()).toBe(2);
+  });
+
+  it('sends no alert for a top-up or a void that leaves the balance below the threshold, and a top-up re-arms (US-PAR-07-AC2, US-PAR-07-AC4)', async () => {
+    const s = await newStudent({ balance: 50, lowBalance: 30 });
+    const alerts = await linkParent(s.studentId);
+    const topUp = (amountCredits: number) =>
+      topups.cash(manager.id, { studentId: s.studentId, amountCredits });
+    const buyWater = () => pos.charge(cashier.id, cart(s.cardCode, [[water, 1]]));
+
+    const { order } = await buyWater(); // 45
+    const reason = 'x';
+    await finance.adjust(manager.id, { studentId: s.studentId, amountCredits: -30, reason }); // 15
+    await pos.void(cashier, order.id, reason); // 20
+    expect(await alerts()).toBe(0);
+    await topUp(5); // 25
+    expect(await alerts()).toBe(0);
+
+    await topUp(5); // 30
+    await buyWater(); // 25
+    expect(await alerts()).toBe(1);
+    await topUp(5); // 30, re-armed
+    await buyWater(); // 25
     expect(await alerts()).toBe(2);
   });
 

@@ -232,7 +232,10 @@ export class PosService {
       return { order, balanceAfter: moved.balanceAfter };
     });
 
-    await this.alertLowBalance(order.studentId, balanceAfter);
+    // After commit: a failed re-arm must not turn a successful void into an error.
+    await this.notifications
+      .rearmLowBalance(order.studentId, balanceAfter)
+      .catch((err: unknown) => console.error('Low-balance re-arm failed', err));
     return toOrder(order);
   }
 

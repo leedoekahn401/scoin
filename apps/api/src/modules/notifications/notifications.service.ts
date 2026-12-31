@@ -142,6 +142,14 @@ export class NotificationsService {
     );
   }
 
+  /** FR-NOT-02: for a balance raised by a top-up or a void. Never alerts: only a purchase may. */
+  async rearmLowBalance(studentId: string, balance: number): Promise<void> {
+    await this.prisma.student.updateMany({
+      where: { id: studentId, lowBalanceThreshold: { lte: balance } },
+      data: { lowBalanceAlerted: false },
+    });
+  }
+
   /**
    * FR-NOT-02, FR-NOT-03, FR-NOT-04: alert linked parents once (in-app + email) when the balance
    * drops below the student's threshold, and re-arm once it returns to or above the threshold.
@@ -204,7 +212,7 @@ export class NotificationsService {
   /** FR-NOT-03, FR-NOT-04: notify linked parents (in-app + email) when a top-up is credited. */
   async topUpPaid(input: TopUpPaidAlertInput): Promise<void> {
     if (input.balanceAfter !== undefined) {
-      await this.checkLowBalance(input.studentId, input.balanceAfter);
+      await this.rearmLowBalance(input.studentId, input.balanceAfter);
     }
 
     const student = await this.prisma.student.findUnique({
