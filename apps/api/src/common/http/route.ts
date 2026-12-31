@@ -84,6 +84,7 @@ export function route(router: Router, spec: RouteSpec, mount = `/${API_PREFIX}`)
   if (!spec.hidden) register(spec, status, mount);
 }
 
+/** FR-AUD-01: one row for every call to a route with `audit`. */
 async function writeAudit(
   req: Request,
   meta: NonNullable<RouteSpec['audit']>,

@@ -10,7 +10,10 @@ export const settingsRouter = Router();
 const tag = 'admin: settings';
 const roles = PERMISSIONS.SYSTEM;
 
-/** Public payment thresholds/limits for POS and Parent PWA (docs/frontend/API-NOTES.md). */
+/**
+ * FR-ADM-05, FR-TOP-01: public payment thresholds/limits for POS and Parent PWA
+ * (docs/frontend/API-NOTES.md).
+ */
 route(settingsRouter, {
   method: 'get',
   path: '/settings/public',
@@ -20,6 +23,7 @@ route(settingsRouter, {
   handler: () => settingsService.getPublic(),
 });
 
+/** FR-ADM-05 */
 route(settingsRouter, {
   method: 'get',
   path: '/admin/settings',
@@ -29,6 +33,7 @@ route(settingsRouter, {
   handler: () => settingsService.get(),
 });
 
+/** FR-ADM-05, FR-AUD-01 */
 route(settingsRouter, {
   method: 'put',
   path: '/admin/settings',

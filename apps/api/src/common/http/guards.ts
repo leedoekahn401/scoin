@@ -7,7 +7,7 @@ import { AppError } from '../errors/app-error';
 import { sha256 } from '../utils/codes';
 import type { RouteSpec } from './route';
 
-/** Checks X-Kiosk-Key against registered, active kiosk devices. */
+/** FR-KIO-06: checks X-Kiosk-Key against registered, active kiosk devices. */
 export const kioskDevice: RequestHandler = async (req, _res, next) => {
   const key = req.header('x-kiosk-key');
   if (!key) throw new AppError('KIOSK_UNKNOWN', 401, 'Missing kiosk key');
@@ -20,7 +20,10 @@ export const kioskDevice: RequestHandler = async (req, _res, next) => {
   next();
 };
 
-/** Requires a live student session (X-Kiosk-Session) on the calling kiosk. Use after kioskDevice. */
+/**
+ * FR-KIO-05: requires a live student session (X-Kiosk-Session) on the calling kiosk; none is left
+ * after sign-out. Use after kioskDevice.
+ */
 export const kioskSession: RequestHandler = async (req, _res, next) => {
   const token = req.header('x-kiosk-session');
   if (!token) throw new AppError('KIOSK_SESSION_EXPIRED', 401, 'Missing kiosk session');
@@ -40,7 +43,7 @@ export const kioskSession: RequestHandler = async (req, _res, next) => {
   next();
 };
 
-/** SePay sends `Authorization: Apikey <SEPAY_WEBHOOK_KEY>` (NFR-SEC-03). */
+/** FR-TOP-03, NFR-SEC-03: SePay sends `Authorization: Apikey <SEPAY_WEBHOOK_KEY>`. */
 export const sepayApiKey: RequestHandler = (req, _res, next) => {
   const expected = Buffer.from(`Apikey ${config.sepay.webhookKey}`);
   const actual = Buffer.from(req.header('authorization') ?? '');

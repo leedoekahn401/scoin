@@ -39,7 +39,7 @@ function StepButton({
   );
 }
 
-/** Cart lines, totals and the one gold "charge" action (FR-POS-02). */
+/** FR-POS-02: cart lines, totals and the one gold "charge" action. */
 export function CartPanel({
   lines,
   totalCredits,

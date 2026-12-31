@@ -9,7 +9,7 @@ export const notificationsRouter = Router();
 const tag = 'notifications';
 const roles = PERMISSIONS.OWN_CHILDREN;
 
-/** List with unread count. */
+/** FR-NOT-01: list with unread count. */
 route(notificationsRouter, {
   method: 'get',
   path: '/notifications',
@@ -19,6 +19,7 @@ route(notificationsRouter, {
   handler: (req) => notificationsService.list(currentUser(req).id),
 });
 
+/** FR-NOT-01 */
 route(notificationsRouter, {
   method: 'patch',
   path: '/notifications/:id/read',
@@ -29,6 +30,7 @@ route(notificationsRouter, {
   handler: (req) => notificationsService.markRead(currentUser(req).id, idParam(req)),
 });
 
+/** FR-NOT-01 */
 route(notificationsRouter, {
   method: 'post',
   path: '/notifications/read-all',

@@ -44,7 +44,7 @@ export function useSignOutOnUnauthorized(error: unknown) {
   }, [error, signOut]);
 }
 
-/** Idle auto sign-out with the last-10-seconds warning bar. Render it once per signed-in screen. */
+/** FR-KIO-05: idle auto sign-out with the last-10-seconds warning bar. Render it once per signed-in screen. */
 export function IdleSignOut() {
   const signOut = useKioskSignOut();
   const left = useIdleTimer(KIOSK_IDLE_SECONDS, () => void signOut());

@@ -47,13 +47,13 @@ interface Settled {
   balanceAfter: number | null;
 }
 
-/** Payment code in the transfer content, e.g. "CHUYEN TIEN SC12345678" (FR-TOP-04). */
 /** SePay transaction ids are integers, not uuids: a malformed one is a 400, not a Prisma 500. */
 function transferId(raw: string): bigint {
   if (!/^\d{1,19}$/.test(raw)) throw badRequest('Invalid id', { field: 'id' });
   return BigInt(raw);
 }
 
+/** FR-TOP-04: payment code in the transfer content, e.g. "CHUYEN TIEN SC12345678". */
 function findPaymentCode(text: string): string | null {
   const code = text.toUpperCase().match(/SC\d{8}/)?.[0];
   return code && PAYMENT_CODE_PATTERN.test(code) ? code : null;
@@ -68,10 +68,11 @@ export class PaymentsService {
   ) {}
 
   /**
-   * Records a transfer once (NFR-REL-03). If its payment code matches a PENDING or EXPIRED top-up
-   * (BR-08: a late payment is still credited), credits ⌊VND / 1,000⌋ to the student through the
-   * ledger and marks the top-up PAID, flagged for review when the amount differs (BR-06).
-   * Anything else stays UNMATCHED for an accountant (FR-TOP-06).
+   * FR-TOP-03, FR-TOP-04, FR-TOP-06, FR-TOP-09, FR-TOP-11: records a transfer once (NFR-REL-03). If
+   * its payment code matches a PENDING or EXPIRED top-up (BR-08: a late payment is still credited),
+   * credits ⌊VND / 1,000⌋ to the student through the ledger and marks the top-up PAID, flagged for
+   * review when the amount differs (BR-06). Anything else, a CANCELLED top-up too, stays UNMATCHED
+   * for an accountant.
    */
   async receiveTransfer(transfer: IncomingTransfer): Promise<SepayTransaction> {
     let settled: Settled | null = null;

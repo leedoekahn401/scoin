@@ -3,7 +3,7 @@ import { Avatar, CoinMark, formatCardCode } from '@schoolcoin/ui';
 import { QRCodeSVG } from 'qrcode.react';
 
 /**
- * A student card at real ID-1 size (85.6 × 54 mm, FR-ADM-02): a gold header
+ * FR-ADM-02: a student card at real ID-1 size (85.6 × 54 mm): a gold header
  * band with the brand and school, photo + name on the left, the card-code QR
  * on the right. Print colours are forced so the band survives "no
  * backgrounds" print settings.

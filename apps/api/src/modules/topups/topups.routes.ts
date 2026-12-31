@@ -8,13 +8,13 @@ import { cashTopUpSchema } from './dto/cash-topup.dto';
 import { createTopUpSchema } from './dto/create-topup.dto';
 import { topupsService } from './topups.service';
 
-/** BE-1 — FR-TOP-01, 02, 05, 08, 09, 10; BR-06; UC-04, UC-14 */
+/** BE-1 — UC-04, UC-14 */
 export const topupsRouter = Router();
 const tag = 'topups';
 
 /**
- * {studentId, amountCredits, creditRequestId?} →
- * {id, paymentCode, qrUrl, amountVnd, bank, account, holder, expiresAt}
+ * FR-TOP-01, FR-TOP-02, FR-TOP-09, FR-FAM-04: {studentId, amountCredits, creditRequestId?} → {id,
+ * paymentCode, qrUrl, amountVnd, bank, account, holder, expiresAt}
  */
 route(topupsRouter, {
   method: 'post',
@@ -26,6 +26,7 @@ route(topupsRouter, {
   handler: (req) => topupsService.create(currentUser(req).id, req.body),
 });
 
+/** FR-TOP-10, FR-FAM-04 */
 route(topupsRouter, {
   method: 'get',
   path: '/parent/topups',
@@ -35,6 +36,10 @@ route(topupsRouter, {
   handler: (req) => topupsService.recent(currentUser(req).id),
 });
 
+/**
+ * FR-TOP-02, FR-TOP-05, FR-FAM-04: the payment screen; the app also polls it when the event stream
+ * is down.
+ */
 route(topupsRouter, {
   method: 'get',
   path: '/parent/topups/:id',
@@ -44,7 +49,10 @@ route(topupsRouter, {
   handler: (req) => topupsService.get(currentUser(req).id, idParam(req)),
 });
 
-/** SSE stream: one PAID or EXPIRED event, then the stream closes (FR-TOP-05, NFR-PERF-02). */
+/**
+ * FR-TOP-05, FR-FAM-04: SSE stream with one PAID or EXPIRED event, then the stream closes
+ * (NFR-PERF-02).
+ */
 route(topupsRouter, {
   method: 'get',
   path: '/parent/topups/:id/events',
@@ -69,6 +77,7 @@ route(topupsRouter, {
   },
 });
 
+/** FR-TOP-11, FR-FAM-04 */
 route(topupsRouter, {
   method: 'post',
   path: '/parent/topups/:id/cancel',
@@ -79,7 +88,7 @@ route(topupsRouter, {
   handler: (req) => topupsService.cancel(currentUser(req).id, idParam(req)),
 });
 
-/** {studentId, amountCredits, note} → receipt number (FR-TOP-08). */
+/** FR-TOP-08, FR-NOT-03: {studentId, amountCredits, note} → receipt number. */
 route(topupsRouter, {
   method: 'post',
   path: '/admin/topups/cash',
@@ -91,7 +100,7 @@ route(topupsRouter, {
   handler: (req) => topupsService.cash(currentUser(req).id, req.body),
 });
 
-/** Top-ups flagged needsReview (amount mismatch, BR-06). */
+/** BR-06: top-ups flagged needsReview (amount mismatch). */
 route(topupsRouter, {
   method: 'get',
   path: '/admin/topups/review',
@@ -101,6 +110,7 @@ route(topupsRouter, {
   handler: () => topupsService.review(),
 });
 
+/** BR-06 */
 route(topupsRouter, {
   method: 'post',
   path: '/admin/topups/:id/reviewed',

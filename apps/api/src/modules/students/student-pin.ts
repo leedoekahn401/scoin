@@ -4,7 +4,7 @@ import { ensureFound, ruleViolation } from '../../common/errors/http-errors';
 import { verifySecret } from '../../common/utils/hash';
 
 /**
- * BR-11, shared by the POS and the kiosk: 5 wrong PINs lock it for 15 minutes.
+ * FR-POS-05, FR-KIO-01, BR-11: shared by the POS and the kiosk; 5 wrong PINs lock it for 15 minutes.
  * Call outside any transaction that may roll back, so a wrong attempt is always counted.
  */
 export async function verifyStudentPin(

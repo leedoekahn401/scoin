@@ -40,11 +40,11 @@ function toMenuItem(item: PrismaMenuItem): MenuItem {
   };
 }
 
-/** BE-4 — FR-MENU-01…03: categories, items, sold-out. */
+/** BE-4 — categories, items, sold-out. */
 export class MenuService {
   constructor(private readonly prisma: PrismaClient) {}
 
-  /** Every category with every item, archived included (contract: admin.listMenu). */
+  /** FR-MENU-01: every category with every item, archived included (contract: admin.listMenu). */
   async listCategories(): Promise<MenuCategoryWithItems[]> {
     const categories = await this.prisma.menuCategory.findMany({
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -56,6 +56,7 @@ export class MenuService {
     }));
   }
 
+  /** FR-MENU-01 */
   async createCategory(dto: CreateCategoryDto): Promise<MenuCategory> {
     const sortOrder =
       dto.sortOrder ??
@@ -68,6 +69,7 @@ export class MenuService {
     return toMenuCategory(created);
   }
 
+  /** FR-MENU-01 */
   async updateCategory(id: string, dto: UpdateCategoryDto): Promise<Audited<MenuCategory>> {
     const current = ensureFound(
       await this.prisma.menuCategory.findUnique({ where: { id } }),
@@ -84,6 +86,7 @@ export class MenuService {
     return new Audited(toMenuCategory(updated), toMenuCategory(current));
   }
 
+  /** FR-MENU-01 */
   async listItems(query: ListMenuItemsQuery): Promise<MenuItem[]> {
     const items = await this.prisma.menuItem.findMany({
       where: {
@@ -96,6 +99,7 @@ export class MenuService {
     return items.map(toMenuItem);
   }
 
+  /** FR-MENU-01 */
   async createItem(dto: CreateMenuItemDto): Promise<MenuItem> {
     ensureFound(
       await this.prisma.menuCategory.findUnique({ where: { id: dto.categoryId } }),
@@ -113,7 +117,10 @@ export class MenuService {
     return toMenuItem(created);
   }
 
-  /** FR-MENU-02 / BR-13: price changes apply to new orders only; past orders keep snapshots. */
+  /**
+   * FR-MENU-01, FR-MENU-02, BR-13: price changes apply to new orders only; past orders keep
+   * snapshots.
+   */
   async updateItem(id: string, dto: UpdateMenuItemDto): Promise<Audited<MenuItem>> {
     const current = ensureFound(
       await this.prisma.menuItem.findUnique({ where: { id } }),

@@ -1,11 +1,13 @@
 // Writes docs/traceability.md: requirement → story → acceptance criterion → tests. The links come
 // from the criterion ids at the end of test names, and from the requirements at the end of criteria
-// (rules: docs/user-stories.md).
+// (rules: docs/user-stories.md). Its last table, requirement → route → function, comes from the
+// comments in the code that start with a requirement (rule 1 of docs/api/express-utils.md).
 //   pnpm trace:ac            rewrite the page
 //   pnpm trace:ac --check    fail if it is out of date (CI)
 // Both fail on an id that docs/user-stories.md does not have or has twice, on a criterion that has
 // neither a test nor a reason in docs/user-stories.md, on a criterion that names no requirement or one
-// that is not in the SRS, and on a requirement that no criterion checks.
+// that is not in the SRS, on a requirement that no criterion checks, and on a comment that starts with
+// a requirement that is not in the SRS.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
@@ -61,10 +63,11 @@ const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '*.t
   encoding: 'utf8',
 })
   .split('\n')
-  .filter((file) => /[.-](spec|test)\.tsx?$/.test(file) && existsSync(file))
+  .filter((file) => existsSync(file))
   .sort();
+const isTest = (file) => /[.-](spec|test)\.tsx?$/.test(file);
 const testName = new RegExp(String.raw`(['"\`])((?:(?!\1).)*) \((${ID}(?:, ${ID})*)\)\1`, 'g');
-for (const file of files) {
+for (const file of files.filter(isTest)) {
   const source = readFileSync(file, 'utf8');
   for (const [, , name, ids] of source.matchAll(testName)) {
     for (const id of ids.split(', ')) {
@@ -122,6 +125,87 @@ for (const [requirement, criteria] of criteriaOf) {
   if (criteria.length === 0) errors.push(`${requirement} has no criterion that checks it`);
 }
 
+// ---- requirement → route → function, from the comments in the code
+
+const DOC = String.raw`/\*\*((?:(?!\*/)[^])*)\*/\n`;
+const ROUTE = new RegExp(String.raw`(?:${DOC})?^route\(([^]*?)^\}?\);`, 'gm');
+const FUNCTION = new RegExp(
+  String.raw`${DOC} *(?:(?:export|default|private|async) )*(function |const )?(\w+)(?:[(<]|[^\n=]*= (?:async )?\()`,
+  'g',
+);
+
+/** The requirements a comment starts with ("FR-POS-05, BR-05: …"): what the code below it does. */
+function servedBy(comment = '') {
+  const start = comment.match(
+    new RegExp(String.raw`^[\s*]*(${REQUIREMENT}(?:,[\s*]+${REQUIREMENT})*)`),
+  );
+  return start?.[1].match(new RegExp(REQUIREMENT, 'g')) ?? [];
+}
+
+const routes = [];
+const functions = [];
+/** Service class → its file. */
+const classes = new Map();
+const code = files.filter(
+  (file) =>
+    /^(apps\/(?!mock-api\/)[^/]+|packages\/(ui|api-client))\/src\//.test(file) &&
+    !/\/(mock|modules\/examples)\//.test(file) &&
+    !isTest(file),
+);
+for (const file of code) {
+  const source = readFileSync(file, 'utf8');
+  if (!file.endsWith('.routes.ts')) {
+    const owners = [...source.matchAll(/^(?:export )?class (\w+)/gm)];
+    for (const [, owner] of owners) classes.set(owner, file);
+    for (const { 1: comment, 2: keyword, 3: name, index } of source.matchAll(FUNCTION)) {
+      const owner = keyword ? undefined : owners.findLast((o) => o.index < index)?.[1];
+      functions.push({ file, name: owner ? `${owner}.${name}` : name, serves: servedBy(comment) });
+    }
+    continue;
+  }
+  for (const [, comment, spec] of source.matchAll(ROUTE)) {
+    const [, method] = spec.match(/method: '(\w+)'/);
+    const [, path] = spec.match(/path: '([^']+)'/);
+    const handler = spec.slice(spec.indexOf('handler: '));
+    // A handler can be a helper of the same file, such as salesResponse(): look inside it.
+    const helper = handler.match(/^handler: (?:\(\w*\) => )?(\w+)/)?.[1];
+    const helperBody = source.match(
+      new RegExp(String.raw`^(?:async )?function ${helper}\([^]*?^\}`, 'm'),
+    )?.[0];
+    const calls = [...(helperBody ?? handler).matchAll(/\b(\w)(\w*Service)\.(\w+)\(/g)].map(
+      ([, first, rest, name]) => `${first.toUpperCase()}${rest}.${name}`,
+    );
+    const route = `${method.toUpperCase()} ${path}`;
+    routes.push({ file, route, serves: servedBy(comment), calls });
+  }
+}
+for (const { file, serves } of [...routes, ...functions]) {
+  for (const requirement of serves) {
+    if (!criteriaOf.has(requirement))
+      errors.push(`${file}: ${requirement} is not in docs/${srsPath}`);
+  }
+}
+
+const isFr = (requirement) => requirement.startsWith('FR-');
+const codeLink = (text, file) => `[${text}](<../${file}>)`;
+const callLinks = ({ calls }) =>
+  calls.map((name) => codeLink(name, classes.get(name.split('.')[0]))).join(', ');
+const codeRows = [...criteriaOf.keys()].filter(isFr).map((requirement) => {
+  const own = routes.filter(({ serves }) => serves.includes(requirement));
+  const called = own.flatMap(({ calls }) => calls);
+  const other = functions.filter(
+    ({ name, serves }) => serves.includes(requirement) && !called.includes(name),
+  );
+  const cells = [
+    own.map((r) => `${codeLink(`\`${r.route}\``, r.file)} → ${callLinks(r)}`),
+    other.map(({ name, file }) => codeLink(name, file)),
+  ];
+  return `| ${requirement} | ${cells.map((links) => links.join('<br>') || '—').join(' | ')} |`;
+});
+const withoutFr = routes
+  .filter(({ serves }) => !serves.some(isFr))
+  .map(({ route, serves }) => `\`${route}\`${serves.length > 0 ? ` (${serves.join(', ')})` : ''}`);
+
 /** The files with a test for a criterion, each once. */
 const testFiles = (id) =>
   [...new Set(tests.get(id).map(({ file }) => file))]
@@ -138,7 +222,7 @@ Requirement → story → acceptance criterion → test. ${known.length - missin
   not prove a rule the server owns.
 - A test appears here when its name ends with the criterion's id. Whether it passes is in the CI run.
 - [Requirement → criteria → tests](#requirement--criteria--tests) starts from the SRS. The tables per
-  story after it have the test names.
+  story after it have the test names. The last one, [Requirement → route → function](#requirement--route--function), has the code.
 
 ## Criteria without a test
 
@@ -172,6 +256,24 @@ ${groups
 ${g.ids.map((id) => `| ${id} | ${cell(id, false)} | ${cell(id, true)} |`).join('\n')}`,
   )
   .join('\n\n')}
+
+## Requirement → route → function
+
+The code that carries out each FR, read from the comments that start with its id
+([rule 1](api/express-utils.md#routes)). A person chose the ids; the script only checks that they exist.
+
+- **Route → function:** the endpoint and the service function it calls.
+- **Other code:** helpers behind those functions, \`JobsService\` (runs on a timer, not from a route), and
+  the parts only the browser does, such as the cart. Screens that just show an endpoint's data are left out.
+- **Rules for a whole group of routes** have no route of their own here: FR-AUTH-04 covers every route with
+  \`roles\`, FR-AUD-01 every route with \`audit\`, FR-KIO-06 every \`/kiosk\` route, FR-WAL-02 and FR-WAL-03
+  every change of a balance. The database enforces FR-WAL-02, FR-WAL-03 and FR-WAL-04 as well
+  ([migration](../apps/api/prisma/migrations/0002_double_entry_ledger/migration.sql)).
+- **Routes that serve no FR:** ${withoutFr.join(', ')}.
+
+| Requirement | Route → function | Other code |
+| --- | --- | --- |
+${codeRows.join('\n')}
 `;
 const formatted = await format(page, { ...(await resolveConfig(PAGE)), parser: 'markdown' });
 

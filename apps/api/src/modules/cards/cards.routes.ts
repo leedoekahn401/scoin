@@ -9,7 +9,7 @@ import { printCardsQuery } from './dto/cards.dto';
 export const cardsRouter = Router();
 const tag = 'cards';
 
-/** Locks the child's active card immediately. */
+/** FR-CTL-04, FR-FAM-04, FR-NOT-03: locks the child's active card immediately. */
 route(cardsRouter, {
   method: 'post',
   path: '/parent/children/:studentId/card/lock',
@@ -20,7 +20,7 @@ route(cardsRouter, {
   handler: (req) => cardsService.lockByParent(currentUser(req).id, idParam(req, 'studentId')),
 });
 
-/** Issues a new card; the previous active card becomes REPLACED (BR-12). */
+/** FR-ADM-02, FR-CTL-04: issues a new card; the previous active card becomes REPLACED (BR-12). */
 route(cardsRouter, {
   method: 'post',
   path: '/admin/students/:id/cards',
@@ -31,6 +31,7 @@ route(cardsRouter, {
   handler: (req) => cardsService.issue(idParam(req), currentUser(req).id),
 });
 
+/** FR-ADM-02, FR-NOT-03 */
 route(cardsRouter, {
   method: 'post',
   path: '/admin/cards/:id/lock',
@@ -42,7 +43,7 @@ route(cardsRouter, {
   handler: (req) => cardsService.lockByAdmin(idParam(req)),
 });
 
-/** ?studentIds=… — data for the printable card sheet. */
+/** FR-ADM-02: ?studentIds=… — data for the printable card sheet. */
 route(cardsRouter, {
   method: 'get',
   path: '/admin/cards/print',

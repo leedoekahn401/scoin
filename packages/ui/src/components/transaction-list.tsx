@@ -87,7 +87,7 @@ function TransactionRow({ tx, size }: { tx: Transaction; size: 'md' | 'lg' }) {
 }
 
 /**
- * Ledger entries grouped by Vietnam day ("thứ Năm, 19/11"), newest first.
+ * FR-FAM-04: ledger entries grouped by Vietnam day ("thứ Năm, 19/11"), newest first.
  * Shared by the parent app, kiosk (size="lg") and admin wallet history.
  */
 export function TransactionList({

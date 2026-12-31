@@ -5,7 +5,7 @@ import { prisma } from '../../prisma';
 import { studentsService, type StudentsService } from '../students/students.service';
 import { walletService, type WalletService } from '../wallet/wallet.service';
 
-/** BE-3 — shared parental controls (FR-CTL-01…03). */
+/** BE-3 — shared parental controls. */
 export class ControlsService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -13,6 +13,7 @@ export class ControlsService {
     private readonly wallets: WalletService,
   ) {}
 
+  /** FR-CTL-01, FR-CTL-02, FR-CTL-03, FR-FAM-04 */
   async update(parentId: string, studentId: string, dto: UpdateControlsDto): Promise<ChildDetail> {
     const { dailyLimitCredits, lowBalanceThreshold } = dto;
     if (dailyLimitCredits === undefined && lowBalanceThreshold === undefined) {

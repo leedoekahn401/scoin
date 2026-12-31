@@ -45,6 +45,7 @@ function reducer(state: CartLine[], action: CartAction): CartLine[] {
   }
 }
 
+/** FR-POS-02 */
 export function useCart() {
   const [lines, dispatch] = useReducer(reducer, []);
 

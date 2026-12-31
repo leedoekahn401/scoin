@@ -12,7 +12,7 @@ import { loginSchema } from './dto/login.dto';
 import { resetPasswordSchema } from './dto/reset-password.dto';
 import { updateMeSchema } from './dto/update-me.dto';
 
-/** BE-3 — FR-AUTH-01…06 */
+/** BE-3 — UC-02: sign-in, sessions, passwords and the own profile. */
 export const authRouter = Router();
 const tag = 'auth';
 const LOGIN_LIMIT = RULES.RATE_LIMIT_LOGIN;
@@ -74,7 +74,10 @@ async function logout(req: Request, res: Response): Promise<void> {
   res.clearCookie(name, refreshCookieOptions);
 }
 
-/** Email or username + password → access token; sets the refresh cookie. */
+/**
+ * FR-AUTH-01, FR-AUTH-05, FR-AUTH-06: email or username + password → access token; sets the refresh
+ * cookie.
+ */
 route(authRouter, {
   method: 'post',
   path: '/auth/login',
@@ -87,6 +90,7 @@ route(authRouter, {
   handler: login,
 });
 
+/** FR-AUTH-05 */
 route(authRouter, {
   method: 'post',
   path: '/auth/refresh',
@@ -98,6 +102,7 @@ route(authRouter, {
   handler: refresh,
 });
 
+/** FR-AUTH-05 */
 route(authRouter, {
   method: 'post',
   path: '/auth/logout',
@@ -109,6 +114,7 @@ route(authRouter, {
   handler: logout,
 });
 
+/** FR-AUTH-02 */
 route(authRouter, {
   method: 'post',
   path: '/auth/change-password',
@@ -120,6 +126,7 @@ route(authRouter, {
   handler: (req) => authService.changePassword(currentUser(req).id, req.body),
 });
 
+/** FR-AUTH-03 */
 route(authRouter, {
   method: 'post',
   path: '/auth/forgot-password',
@@ -132,6 +139,7 @@ route(authRouter, {
   handler: (req) => authService.forgotPassword(req.body),
 });
 
+/** FR-AUTH-02, FR-AUTH-03, FR-FAM-01: takes a 12-hour setup token or a 30-minute recovery token. */
 route(authRouter, {
   method: 'post',
   path: '/auth/reset-password',
@@ -144,7 +152,7 @@ route(authRouter, {
   handler: (req) => authService.resetPassword(req.body),
 });
 
-/** Profile and role of the signed-in user. */
+/** FR-AUTH-01: profile and role of the signed-in user. */
 route(authRouter, {
   method: 'get',
   path: '/me',
@@ -154,6 +162,7 @@ route(authRouter, {
   handler: (req) => authService.me(currentUser(req).id),
 });
 
+/** FR-AUTH-02, FR-NOT-04: name, phone and email preferences. */
 route(authRouter, {
   method: 'patch',
   path: '/me',

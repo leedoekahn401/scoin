@@ -10,6 +10,7 @@ export const usersRouter = Router();
 const tag = 'admin: users';
 const roles = PERMISSIONS.MENU_AND_CASHIERS;
 
+/** FR-ADM-04 */
 route(usersRouter, {
   method: 'get',
   path: '/admin/users',
@@ -20,6 +21,7 @@ route(usersRouter, {
   handler: (req) => usersService.list(currentUser(req), parsedQuery(req, listUsersQuery)),
 });
 
+/** FR-ADM-04 */
 route(usersRouter, {
   method: 'post',
   path: '/admin/users',
@@ -31,6 +33,7 @@ route(usersRouter, {
   handler: (req) => usersService.create(currentUser(req), req.body),
 });
 
+/** FR-ADM-04 */
 route(usersRouter, {
   method: 'patch',
   path: '/admin/users/:id',

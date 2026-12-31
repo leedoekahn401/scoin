@@ -8,11 +8,11 @@ import { lookupSchema } from './dto/lookup.dto';
 import { voidOrderSchema } from './dto/void-order.dto';
 import { posService } from './pos.service';
 
-/** BE-2 — FR-POS-01…09, UC-08, UC-09 */
+/** BE-2 — UC-08, UC-09 */
 export const posRouter = Router();
 const tag = 'pos';
 
-/** Categories with available items (FR-POS-01). */
+/** FR-POS-01: categories with available items. */
 route(posRouter, {
   method: 'get',
   path: '/pos/menu',
@@ -22,7 +22,10 @@ route(posRouter, {
   handler: () => posService.menu(),
 });
 
-/** {cardCode} → studentId, fullName, className, photoUrl, balance, remainingToday, pinThreshold. */
+/**
+ * FR-POS-04, FR-POS-06: {cardCode} → studentId, fullName, className, photoUrl, balance,
+ * remainingToday, pinThreshold.
+ */
 route(posRouter, {
   method: 'post',
   path: '/pos/lookup',
@@ -35,8 +38,9 @@ route(posRouter, {
 });
 
 /**
- * 201 order, or 422 with CARD_INACTIVE, PIN_REQUIRED, PIN_INVALID, PIN_LOCKED,
- * INSUFFICIENT_BALANCE, DAILY_LIMIT_REACHED or ITEM_UNAVAILABLE.
+ * FR-POS-05, FR-POS-06, FR-MENU-02, FR-CTL-03, FR-NOT-02, FR-NOT-03, FR-AUD-01: 201 order, or 422
+ * with CARD_INACTIVE, PIN_REQUIRED, PIN_INVALID, PIN_LOCKED, INSUFFICIENT_BALANCE,
+ * DAILY_LIMIT_REACHED or ITEM_UNAVAILABLE.
  */
 route(posRouter, {
   method: 'post',
@@ -48,7 +52,7 @@ route(posRouter, {
   handler: (req) => posService.charge(currentUser(req).id, req.body, req.ip),
 });
 
-/** Today's orders: own for a cashier, all for a manager or admin. */
+/** FR-POS-08: today's orders, own for a cashier, all for a manager or admin. */
 route(posRouter, {
   method: 'get',
   path: '/pos/orders',
@@ -58,7 +62,7 @@ route(posRouter, {
   handler: (req) => posService.today(currentUser(req)),
 });
 
-/** {reason} — same day only; cashiers only their own orders (FR-POS-07, BR-10). */
+/** FR-POS-07, FR-WAL-04, BR-10: {reason} — same day only; cashiers only their own orders. */
 route(posRouter, {
   method: 'post',
   path: '/pos/orders/:id/void',

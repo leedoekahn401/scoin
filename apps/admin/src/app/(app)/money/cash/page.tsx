@@ -55,6 +55,7 @@ export default function CashTopUpPage() {
   );
 }
 
+/** FR-TOP-08: records the cash, then shows a printable receipt. */
 function CashTopUpScreen() {
   const api = useApi();
   const queryClient = useQueryClient();

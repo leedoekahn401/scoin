@@ -43,7 +43,10 @@ export class TopupsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  /** FR-TOP-01, 02: a PENDING top-up with a unique payment code; limits and expiry are settings (FR-ADM-05). */
+  /**
+   * FR-TOP-01, FR-TOP-02, FR-TOP-09: a PENDING top-up with a unique payment code; limits and expiry
+   * are settings (FR-ADM-05).
+   */
   async create(parentId: string, dto: CreateTopUpDto): Promise<TopUpCheckout> {
     const {
       topUpMinCredits: min,
@@ -89,7 +92,7 @@ export class TopupsService {
     }
   }
 
-  /** FR-TOP-10: a top-up of one of the parent's children, with its payment instructions. */
+  /** FR-TOP-02, FR-TOP-05: a top-up of one of the parent's children, with its payment instructions. */
   async get(parentId: string, id: string): Promise<TopUpCheckout> {
     const topUp = ensureFound(
       await this.prisma.topUp.findUnique({ where: { id }, include: withStudent }),
@@ -99,7 +102,7 @@ export class TopupsService {
     return this.toCheckout(topUp);
   }
 
-  /** FR-TOP-10: the latest top-ups for any of the parent's linked children, newest first. */
+  /** FR-TOP-10, FR-FAM-04: the latest top-ups for any of the parent's linked children, newest first. */
   async recent(parentId: string): Promise<TopUp[]> {
     const rows = await this.prisma.topUp.findMany({
       where: { student: { parents: { some: { parentId } } } },
@@ -110,7 +113,7 @@ export class TopupsService {
     return rows.map(toTopUp);
   }
 
-  /** The SSE event of a top-up that is already PAID or EXPIRED; null while it can still change. */
+  /** FR-TOP-05: the SSE event of a top-up already PAID or EXPIRED; null while it can still change. */
   async finalEvent(id: string): Promise<TopUpEvent | null> {
     const topUp = await this.prisma.topUp.findUnique({
       where: { id },
@@ -189,7 +192,7 @@ export class TopupsService {
     }
   }
 
-  /** UC-04: only a PENDING top-up can be cancelled; a transfer for it then stays unmatched. */
+  /** FR-TOP-11, UC-04: only a PENDING top-up can be cancelled; a transfer for it then stays unmatched. */
   async cancel(parentId: string, id: string): Promise<TopUp> {
     const topUp = ensureFound(await this.prisma.topUp.findUnique({ where: { id } }), 'Top-up');
     await this.assertLinked(parentId, topUp.studentId);
@@ -236,6 +239,7 @@ export class TopupsService {
     return new Audited(toTopUp(updated), toTopUp(current));
   }
 
+  /** FR-FAM-04 */
   private async assertLinked(parentId: string, studentId: string) {
     const link = await this.prisma.parentStudent.findUnique({
       where: { parentId_studentId: { parentId, studentId } },

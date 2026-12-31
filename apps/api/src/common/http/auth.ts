@@ -30,7 +30,7 @@ export const authenticate: RequestHandler = (req, _res, next) => {
   next();
 };
 
-/** Runs after authenticate: enforces the permission matrix (NFR-SEC-04). */
+/** FR-AUTH-04, NFR-SEC-04: runs after authenticate; enforces the permission matrix. */
 export function requireRoles(roles: readonly Role[]): RequestHandler {
   return (req, _res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {

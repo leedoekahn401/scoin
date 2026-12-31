@@ -25,8 +25,8 @@ import type { ReactNode } from 'react';
 import { queryKeys } from '@/lib/query-keys';
 
 /**
- * The admin frame. The sidebar shows only the sections the signed-in role may
- * use (§B8, permission matrix §4.12); the server enforces the same rules.
+ * FR-AUTH-04: the admin frame. The sidebar shows only the sections the signed-in
+ * role may use (§B8, permission matrix §4.12); the server enforces the same rules.
  */
 function Shell({ children }: { children: ReactNode }) {
   const { user, signOut } = useSession();

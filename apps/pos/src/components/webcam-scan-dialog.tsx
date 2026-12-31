@@ -29,7 +29,7 @@ function cameraErrorMessage(err: unknown): string {
 }
 
 /**
- * Reads the QR on a student card with the laptop webcam (FR-POS-03, SRS: @zxing/browser).
+ * FR-POS-03: reads the QR on a student card with the laptop webcam (SRS: @zxing/browser).
  * The camera runs only while the dialog is open and stops as soon as a code is read.
  */
 export function WebcamScanDialog({ open, onClose, onCode }: WebcamScanDialogProps) {

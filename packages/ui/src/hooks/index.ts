@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
- * USB barcode/QR scanners act as a keyboard: they type the code very fast
- * and press Enter (FR-POS-03, §2.3). This hook listens globally, so the scan
- * works no matter which element has focus (FR-POS-09), while normal typing
- * in inputs is left alone unless it ends in a fast burst + Enter.
+ * FR-POS-03, FR-POS-09: USB barcode/QR scanners act as a keyboard: they type the
+ * code very fast and press Enter (§2.3). This hook listens globally, so the scan
+ * works no matter which element has focus, while normal typing in inputs is left
+ * alone unless it ends in a fast burst + Enter.
  *
  *   useCardScanner((code) => lookup(code), { enabled: !modalOpen });
  */

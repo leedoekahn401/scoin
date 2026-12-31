@@ -156,9 +156,9 @@ export function createHttpApi({ baseUrl, kioskKey }: HttpApiOptions): SchoolCoin
   const enc = encodeURIComponent;
 
   /**
-   * SSE over fetch so the Authorization header can be sent (EventSource
+   * FR-TOP-05: SSE over fetch so the Authorization header can be sent (EventSource
    * cannot). Falls back to polling GET /parent/topups/:id every 3 s if the
-   * stream is unavailable, so FR-TOP-05 holds either way.
+   * stream is unavailable, so the screen updates either way.
    */
   function subscribeTopUp(id: string, onEvent: (event: TopUpEvent) => void) {
     const controller = new AbortController();

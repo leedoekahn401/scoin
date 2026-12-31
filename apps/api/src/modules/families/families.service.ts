@@ -59,8 +59,8 @@ export class FamiliesService {
   ) {}
 
   /**
-   * FR-FAM-01, FR-FAM-03: create a preset parent account linked to one or more students
-   * and email a single-use password setup link valid for 12 hours.
+   * FR-FAM-01, FR-FAM-03, FR-AUTH-02: create a preset parent account linked to one or more
+   * students and email a single-use password setup link valid for 12 hours.
    */
   async createParent(dto: CreateParentDto, now: Date = new Date()): Promise<UserProfile> {
     const studentIds = Array.from(new Set(dto.studentIds));

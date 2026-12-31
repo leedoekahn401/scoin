@@ -138,7 +138,7 @@ export class StudentsService {
     };
   }
 
-  /** UC-03: read the linked child's side of each ledger movement. */
+  /** FR-FAM-04, UC-03: read the linked child's side of each ledger movement. */
   async childTransactions(
     parentId: string,
     studentId: string,
@@ -270,7 +270,7 @@ export class StudentsService {
     };
   }
 
-  /** Wallet transaction history for the admin student page (docs/frontend/API-NOTES.md). */
+  /** FR-ADM-01: wallet transaction history for the admin student page (docs/frontend/API-NOTES.md). */
   async adminTransactions(studentId: string, query: PageParams): Promise<Paginated<Transaction>> {
     const student = ensureFound(
       await this.prisma.student.findUnique({

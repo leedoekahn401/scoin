@@ -9,7 +9,10 @@ import { familiesService } from './families.service';
 export const familiesRouter = Router();
 const tag = 'families';
 
-/** Create a preset parent account, link students, and email a 12-hour password setup link (FR-FAM-01). */
+/**
+ * FR-FAM-01, FR-FAM-03, FR-AUTH-02: create a preset parent account, link students, and email a
+ * 12-hour password setup link.
+ */
 route(familiesRouter, {
   method: 'post',
   path: '/admin/parents',
@@ -21,7 +24,10 @@ route(familiesRouter, {
   handler: (req) => familiesService.createParent(req.body),
 });
 
-/** Link an existing parent account to a student; at most two parents per student (FR-FAM-03). */
+/**
+ * FR-FAM-01, FR-FAM-03: link an existing parent account to a student; at most two parents per
+ * student.
+ */
 route(familiesRouter, {
   method: 'post',
   path: '/admin/students/:id/parents',
@@ -33,7 +39,7 @@ route(familiesRouter, {
   handler: (req) => familiesService.linkParent(idParam(req), req.body.parentId),
 });
 
-/** Unlink a parent from a student (FR-FAM-05). */
+/** FR-FAM-05: unlink a parent from a student. */
 route(familiesRouter, {
   method: 'delete',
   path: '/admin/students/:id/parents/:parentId',

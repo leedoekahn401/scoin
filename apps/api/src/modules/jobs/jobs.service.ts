@@ -18,7 +18,7 @@ export class JobsService {
     private readonly mail: MailService = mailService,
   ) {}
 
-  /** PENDING top-ups past expiresAt → EXPIRED; push the SSE event (FR-TOP-09). */
+  /** FR-TOP-09, FR-TOP-05: PENDING top-ups past expiresAt → EXPIRED; push the SSE event. */
   async expireTopUps(now: Date = new Date()): Promise<string[]> {
     // RETURNING: only the rows this update changed, so a top-up paid meanwhile is left alone.
     const expired = await this.prisma.$queryRaw<{ id: string }[]>`
@@ -29,7 +29,7 @@ export class JobsService {
     return expired.map(({ id }) => id);
   }
 
-  /** PENDING or APPROVED requests past expiresAt (7 days) → EXPIRED (FR-REQ-04). */
+  /** FR-REQ-04: PENDING or APPROVED requests past expiresAt (7 days) → EXPIRED. */
   async expireRequests(now: Date = new Date()) {
     await this.prisma.creditRequest.updateMany({
       where: { status: { in: ['PENDING', 'APPROVED'] }, expiresAt: { lte: now } },
@@ -37,7 +37,7 @@ export class JobsService {
     });
   }
 
-  /** Balance vs ledger sum for every wallet; log and email active admins on mismatch (FR-WAL-05, B9). */
+  /** FR-WAL-05: balance vs ledger sum for every wallet; log and email active admins on mismatch (B9). */
   async consistencyCheck(): Promise<ConsistencyReport> {
     const report = await this.ledger.checkConsistency();
     const hasMismatch =
