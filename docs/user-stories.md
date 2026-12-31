@@ -1,6 +1,6 @@
 # User stories
 
-The requirements of [SRS v1.6](srs/schoolcoin-srs-v1.6.md) rewritten as user stories, one epic per
+The requirements of [SRS v1.7](srs/schoolcoin-srs-v1.7.md) rewritten as user stories, one epic per
 actor. Each story names the requirements it covers (FR, BR, UC), its priority (**M** must, **S**
 should, **C** could), its sprint from the [backlog](backlog.md) and where it shows up.
 
@@ -34,6 +34,7 @@ A story is done when every one of its criteria passes.
   `[FR-TOP-01, BR-07]`. They may be ones the story does not name. Without a list, a story's only requirement counts.
 - **Which use case?** The line under each story names its use cases after the requirements: `UC-04`, or
   `UC-04 (5a)` when it covers only that flow. If none fits, write `no UC (reason)`.
+  At least one criterion must check a requirement that SRS 3.1 lists for that use case.
 - **Issues and pull requests** name the ids they deliver.
 
 The tests in `e2e/` run on the in-browser mock API. They prove the screens, not the real API: a
@@ -43,8 +44,8 @@ rule the server owns needs a test in `apps/api`.
 [traceability](traceability.md). `pnpm trace:ac` writes that page from the test names and the lists above;
 run it after changing a criterion or a test name. CI fails when the page is out of date, a test names an
 id that is not here, a criterion names no requirement or one that is not in the SRS, no criterion
-checks a requirement, a story names neither a use case nor a reason, or a use case has no story. To go from
-a use case to its stories, see [Use case → stories](traceability.md#use-case--stories).
+checks a requirement, a story names neither a use case nor a reason, a use case has no story, or its stories do not check
+every requirement that SRS 3.1 lists for it. To go from a use case to its stories, see [Use case → stories](traceability.md#use-case--stories).
 
 ## Contents
 
@@ -220,7 +221,7 @@ stay in control of what they get.
 
 **As a** parent, **I want** an alert when my child's balance drops below a threshold I choose, **so that** I top up in time.
 
-`M` · Sprint 2 · FR-CTL-02, FR-NOT-02 · UC-05 · Parent `/children/[studentId]`
+`M` · Sprint 2 · FR-CTL-02, FR-NOT-02 · UC-05, UC-08 · Parent `/children/[studentId]`
 
 - **US-PAR-07-AC1** Given a linked child, when I set or remove the threshold, then both linked parents see the new value. [FR-CTL-02, FR-CTL-03]
 - **US-PAR-07-AC2** Given a threshold of 30, when a purchase takes the balance from 30 or more to below 30, then each linked parent gets one alert; a balance of exactly 30 sends none. [FR-NOT-02]
@@ -243,7 +244,7 @@ stay in control of what they get.
 
 **As a** parent, **I want** one list of everything that happened, with an unread count, **so that** I don't miss anything.
 
-`M` · Sprint 2 · FR-NOT-01, FR-NOT-03 · UC-26 · Parent `/notifications`
+`M` · Sprint 2 · FR-NOT-01, FR-NOT-03 · UC-04, UC-07, UC-08, UC-11, UC-26 · Parent `/notifications`
 
 - **US-PAR-09-AC1** Given a top-up is paid, the balance gets low, my child sends a request or the card is locked, when it happens, then each linked parent gets one notification in the app and one email. [FR-NOT-03]
 - **US-PAR-09-AC2** Given I have notifications, when I open the list, then they are newest first with the number of unread ones. [FR-NOT-01]
@@ -312,7 +313,7 @@ transactions, **so that** I know what I can still buy.
 
 **As a** student, **I want** the kiosk to sign me out when I walk away, **so that** the next student can't see my wallet.
 
-`M` · Sprint 2 · FR-KIO-05 · UC-10, UC-11 · Kiosk
+`M` · Sprint 2 · FR-KIO-05 · UC-10 · Kiosk
 
 - **US-KIO-05-AC1** Given I am signed in, when there is no input for 30 seconds, then the kiosk returns to the scan screen and my data is gone from it. [FR-KIO-05, NFR-PRV-03]
 - **US-KIO-05-AC2** Given I am signed in, when I tap "Done", then I am signed out at once and the session token no longer works.
@@ -624,7 +625,7 @@ PINs, users, roles, prices and settings, **so that** I can answer "who did this?
 
 **As the** school, **I want** each SePay webhook matched to its top-up and credited once, **so that** parents never wait for a human.
 
-`M` · Sprint 2 · FR-TOP-03, FR-TOP-04, FR-TOP-06, BR-06, BR-08, NFR-REL-03 · UC-23 · API `/webhooks/sepay`
+`M` · Sprint 2 · FR-TOP-03, FR-TOP-04, FR-TOP-06, BR-06, BR-08, NFR-REL-03 · UC-04, UC-23 · API `/webhooks/sepay`
 
 - **US-SYS-01-AC1** Given a webhook without the right API key, when it arrives, then it gets `401` and nothing changes. [FR-TOP-03, NFR-SEC-03]
 - **US-SYS-01-AC2** Given a transfer whose content has the code of a pending top-up, when its webhook arrives, then the wallet gets ⌊VND / 1,000⌋ credits, the top-up becomes paid, and the answer is `200 {"success": true}`. [FR-TOP-04, BR-06]
@@ -735,7 +736,7 @@ BR-02 and BR-04 to BR-14 are covered by the stories that name them.
 
 ## Traceability
 
-Every functional requirement in SRS v1.6 §4 and the story that covers it.
+Every functional requirement in SRS v1.7 §4 and the story that covers it.
 
 | Area | Requirement → story                                                                                                                                                     |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

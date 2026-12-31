@@ -4,12 +4,17 @@
 // comments in the code that start with a requirement (rule 1 of docs/api/express-utils.md).
 //   pnpm trace:ac            rewrite the page
 //   pnpm trace:ac --check    fail if it is out of date (CI)
+//   pnpm -s trace:ac --blind             print the use cases and stories without their links, for a reviewer
+//   pnpm trace:ac --compare <answers>    list where the reviewer links them differently
 // Both fail on an id that docs/user-stories.md does not have or has twice, on a criterion that has
 // neither a test nor a reason in docs/user-stories.md, on a criterion that names no requirement or one
 // that is not in the SRS, on a requirement that no criterion checks, and on a comment that starts with
 // a requirement that is not in the SRS. The use case → story table comes from the line under each
 // story: both fail on a story that names neither a use case nor "no UC (reason)", on a use case that is
-// not in the SRS, and on one that has no story.
+// not in the SRS, and on one that has no story. The requirements that section 3.1 of the SRS lists per use
+// case check those links: each must be checked by a criterion of a story of that use case, each story must
+// check at least one of them, and the list must have what the flows in 3.3 name. An FR is in a use case, or
+// checked by a story with "no UC".
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
@@ -133,26 +138,128 @@ for (const [requirement, criteria] of criteriaOf) {
   if (criteria.length === 0) errors.push(`${requirement} has no criterion that checks it`);
 }
 
-/** Use case → its name in the SRS and the stories that name it. */
+const idsIn = (text) => text.match(new RegExp(String.raw`\b${REQUIREMENT}`, 'g')) ?? [];
+/** Use case → its name and requirements in the SRS (3.1), and the stories that name it. */
 const useCases = new Map(
-  [...srs.matchAll(/^\| (UC-\d+) +\| (.+?) +\|/gm)].map(([, id, name]) => [
+  [...srs.matchAll(/^\| (UC-\d+) +\| (.+?) +\| .+? +\| (.+?) +\|$/gm)].map(([, id, name, list]) => [
     id,
-    { name, stories: [] },
+    { name, requirements: idsIn(list), stories: [], checked: new Set() },
   ]),
 );
-const storyGroups = groups.filter(({ title }) => title.startsWith('US-'));
-for (const { title, anchor, useCases: ids, noUseCase } of storyGroups) {
-  const story = title.split(' ')[0];
+const storyGroups = groups
+  .filter(({ title }) => title.startsWith('US-'))
+  .map((group) => ({
+    ...group,
+    story: group.title.split(' ')[0],
+    checks: new Set(group.ids.flatMap((id) => requirementsOf(id, group))),
+  }));
+for (const { title, story, anchor, checks, useCases: ids, noUseCase } of storyGroups) {
   if (ids.length > 0 === Boolean(noUseCase))
     errors.push(`${story} must name its use cases, such as UC-04, or say "no UC (reason)"`);
   for (const { id, flow } of ids) {
-    if (useCases.has(id))
-      useCases.get(id).stories.push(`[${title}](#${anchor})${flow ? ` (flow ${flow})` : ''}`);
-    else errors.push(`${story}: ${id} is not in docs/${srsPath}`);
+    const useCase = useCases.get(id);
+    if (!useCase) {
+      errors.push(`${story}: ${id} is not in docs/${srsPath}`);
+      continue;
+    }
+    useCase.stories.push(`[${title}](#${anchor})${flow ? ` (flow ${flow})` : ''}`);
+    for (const requirement of checks) useCase.checked.add(requirement);
+    if (!useCase.requirements.some((requirement) => checks.has(requirement)))
+      errors.push(`${story}: its criteria check no requirement of ${id}`);
   }
 }
-for (const [id, { stories: covered }] of useCases) {
+for (const [id, { requirements, stories: covered, checked }] of useCases) {
   if (covered.length === 0) errors.push(`${id} has no story`);
+  for (const requirement of covered.length > 0 ? requirements : []) {
+    if (!checked.has(requirement))
+      errors.push(`${id}: none of its stories has a criterion that checks ${requirement}`);
+  }
+}
+for (const [, id, flows] of srs.matchAll(/^#### (UC-\d+) (.+\n[^]*?)(?=^#{2,4} )/gm)) {
+  for (const requirement of new Set(idsIn(flows))) {
+    if (!useCases.get(id)?.requirements.includes(requirement))
+      errors.push(`${id}: section 3.3 names ${requirement}, its list in 3.1 does not`);
+  }
+}
+const inUseCases = new Set([...useCases.values()].flatMap(({ requirements }) => requirements));
+for (const requirement of criteriaOf.keys()) {
+  if (!requirement.startsWith('FR-') || inUseCases.has(requirement)) continue;
+  if (!storyGroups.some(({ noUseCase, checks }) => noUseCase && checks.has(requirement)))
+    errors.push(`${requirement} is in no use case, and no story with "no UC" checks it`);
+}
+
+// ---- the links again, by a reviewer who has not seen them (step 7 of docs/sdd-protocol.md)
+
+const [mode, answerFile] = process.argv.slice(2);
+if (mode === '--blind') {
+  const part = (from, to) => srs.slice(srs.indexOf(`\n${from}`), srs.indexOf(`\n${to}`));
+  const list = [...srs.matchAll(/^\| UC-\d+ .+$/gm)].map(([row]) =>
+    row.split('|').slice(0, 4).join('|').replace(/ {2,}/g, ' '),
+  );
+  const cards = stories
+    .split(/^(?=#{2,3} )/m)
+    .filter((block) => block.startsWith('### US-'))
+    .map((block) =>
+      block
+        .replace(/^`[MSC]`.*\n/m, '')
+        .replace(/ \[(?:N?FR|BR)-[^\]]*\]$/gm, '')
+        .replace(/ \((?:N?FR|BR)-[^)]*\)/g, '')
+        .replace(/^---$/m, '')
+        .trim(),
+    );
+  console.log(`# Your task
+
+Link these use cases, requirements and stories from their text alone. Read no other file: the links we
+already have must not influence you. Answer in a text file with one line per story and one per use case:
+
+US-ABC-01: UC-xx, UC-yy
+US-ABC-02: none
+UC-xx: FR-ABC-01, FR-ABC-02
+
+- Story: every use case it carries out a step, a flow or a postcondition of, or "none".
+- Use case: every FR it carries out. No BR and no NFR.
+- What counts, from the SRS: ${srs.match(/^The last column lists .+$/m)[0]}
+
+# Use cases
+
+| ID | Use case | Primary actor |
+| --- | --- | --- |
+${list.map((row) => `${row.trim()} |`).join('\n')}
+${part('### 3.3', '## 4.')}
+${part('## 4.', '## 6.')}
+
+# Stories
+
+${cards.join('\n\n')}`);
+  process.exit();
+}
+if (mode === '--compare') {
+  const answers = new Map(
+    readFileSync(answerFile, 'utf8')
+      .split('\n')
+      .flatMap((line) => {
+        const [, id, links] = line.match(/^((?:US-[A-Z]+|UC)-\d+): *(.*)$/) ?? [];
+        return id ? [[id, links.match(/\b(?:UC|FR-[A-Z]+)-\d+/g) ?? []]] : [];
+      }),
+  );
+  const ours = [
+    ...storyGroups.map(({ story, useCases: ids }) => [story, ids.map(({ id }) => id)]),
+    ...[...useCases].map(([id, { requirements }]) => [
+      id,
+      requirements.filter((r) => r.startsWith('FR-')),
+    ]),
+  ];
+  const show = (ids) => [...new Set(ids)].sort().join(', ') || 'none';
+  const differences = ours.flatMap(([id, links]) => {
+    if (!answers.has(id)) return `${id}: we say ${show(links)}; the reviewer gave no answer`;
+    const theirs = show(answers.get(id));
+    return theirs === show(links)
+      ? []
+      : `${id}: we say ${show(links)}; the reviewer says ${theirs}`;
+  });
+  for (const difference of differences) console.log(difference);
+  console.log(`${ours.length - differences.length} of ${ours.length} the same`);
+  process.exit(differences.length > 0 ? 1 : 0);
 }
 
 // ---- requirement → route → function, from the comments in the code
@@ -266,12 +373,12 @@ ${missing.map((id) => `- ${id}: ${reasons.get(id) ?? '**no reason given**'}`).jo
 Every use case of the [SRS](${srsPath}) with the stories that name it. A flow such as 5a means the
 story covers only that flow. A use case can lead into others, such as UC-04 into UC-23: look those up too.
 
-| Use case | Stories |
-| --- | --- |
+| Use case | Stories | Requirements in the SRS |
+| --- | --- | --- |
 ${[...useCases]
   .map(
-    ([id, { name, stories: covered }]) =>
-      `| ${id} ${name} | ${covered.join('<br>') || '**none**'} |`,
+    ([id, { name, requirements, stories: covered }]) =>
+      `| ${id} ${name} | ${covered.join('<br>') || '**none**'} | ${requirements.join(', ')} |`,
   )
   .join('\n')}
 

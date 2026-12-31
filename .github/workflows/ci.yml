@@ -42,6 +42,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prettier --check .
       - run: pnpm trace:ac --check # docs/traceability.md matches the criteria and test names
+      - run: pnpm spec:diff --check # every change in the newest SRS has a result in docs/srs/changes
       - run: pnpm test:scripts
       - run: pnpm lint
       - run: pnpm typecheck
