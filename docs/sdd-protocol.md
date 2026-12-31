@@ -35,7 +35,7 @@ If a missing or conflicting rule changes the expected outcome, present one concr
 
 ## 3. Define acceptance criteria
 
-Start from the criteria in [user stories](user-stories.md#acceptance-criteria) and use their IDs. If a behavior has none, add one there, following its rules, as part of the change. If no story fits, add the story first, from its FR in the SRS, and add it to the [traceability table](user-stories.md#traceability). A rule that belongs to no single story goes under [Shared rules and quality](user-stories.md#shared-rules-and-quality). For each affected behavior, fill in one line before choosing an implementation.
+Start from the criteria in [user stories](user-stories.md#acceptance-criteria) and use their IDs. If a behavior has none, add one there, following its rules, as part of the change. If no story fits, add the story first, from its FR in the SRS. A rule that belongs to no single story goes under [Shared rules and quality](user-stories.md#shared-rules-and-quality). For each affected behavior, fill in one line before choosing an implementation.
 
 ```text
 <requirement ID> / <AC ID> | Given <state>, when <action>, then <observable result> | <check>
