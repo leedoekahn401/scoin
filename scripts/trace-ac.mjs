@@ -7,7 +7,9 @@
 // Both fail on an id that docs/user-stories.md does not have or has twice, on a criterion that has
 // neither a test nor a reason in docs/user-stories.md, on a criterion that names no requirement or one
 // that is not in the SRS, on a requirement that no criterion checks, and on a comment that starts with
-// a requirement that is not in the SRS.
+// a requirement that is not in the SRS. The use case → story table comes from the line under each
+// story: both fail on a story that names neither a use case nor "no UC (reason)", on a use case that is
+// not in the SRS, and on one that has no story.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
@@ -38,12 +40,19 @@ for (const line of stories.split('\n')) {
       .toLowerCase()
       .replace(/[^\p{L}\p{N} -]/gu, '')
       .replaceAll(' ', '-');
-    groups.push({ title: heading[1], anchor, requirements: [], ids: [] });
+    groups.push({ title: heading[1], anchor, requirements: [], useCases: [], ids: [] });
   }
   const group = groups.at(-1);
   if (!group) continue;
-  if (/^`[MSC]`/.test(line))
+  if (/^`[MSC]`/.test(line)) {
     group.requirements = line.match(new RegExp(String.raw`\b${REQUIREMENT}`, 'g')) ?? [];
+    // "UC-04 (5a)": the use case, and the flow of it when the story covers only that one.
+    group.useCases = [...line.matchAll(/\b(UC-\d+)(?: \((\w+)\))?/g)].map(([, id, flow]) => ({
+      id,
+      flow,
+    }));
+    group.noUseCase = line.match(/ · no UC \(([^)]+)\)/)?.[1];
+  }
   const id = line.match(new RegExp(`^(?:- \\*\\*|\\| )(${ID})`));
   if (!id) continue;
   group.ids.push(id[1]);
@@ -102,12 +111,11 @@ function requirementsOf(id, group) {
 
 // The SRS version that docs/user-stories.md links to.
 const srsPath = stories.match(/srs\/schoolcoin-srs-v[\d.]+\.md/)[0];
+const srs = readFileSync(`docs/${srsPath}`, 'utf8');
 const criteriaOf = new Map(
-  [
-    ...readFileSync(`docs/${srsPath}`, 'utf8').matchAll(
-      new RegExp(String.raw`^(?:\| |- \*\*)(${REQUIREMENT})\b`, 'gm'),
-    ),
-  ].map(([, requirement]) => [requirement, []]),
+  [...srs.matchAll(new RegExp(String.raw`^(?:\| |- \*\*)(${REQUIREMENT})\b`, 'gm'))].map(
+    ([, requirement]) => [requirement, []],
+  ),
 );
 for (const group of groups) {
   for (const id of group.ids) {
@@ -123,6 +131,28 @@ for (const group of groups) {
 }
 for (const [requirement, criteria] of criteriaOf) {
   if (criteria.length === 0) errors.push(`${requirement} has no criterion that checks it`);
+}
+
+/** Use case → its name in the SRS and the stories that name it. */
+const useCases = new Map(
+  [...srs.matchAll(/^\| (UC-\d+) +\| (.+?) +\|/gm)].map(([, id, name]) => [
+    id,
+    { name, stories: [] },
+  ]),
+);
+const storyGroups = groups.filter(({ title }) => title.startsWith('US-'));
+for (const { title, anchor, useCases: ids, noUseCase } of storyGroups) {
+  const story = title.split(' ')[0];
+  if (ids.length > 0 === Boolean(noUseCase))
+    errors.push(`${story} must name its use cases, such as UC-04, or say "no UC (reason)"`);
+  for (const { id, flow } of ids) {
+    if (useCases.has(id))
+      useCases.get(id).stories.push(`[${title}](#${anchor})${flow ? ` (flow ${flow})` : ''}`);
+    else errors.push(`${story}: ${id} is not in docs/${srsPath}`);
+  }
+}
+for (const [id, { stories: covered }] of useCases) {
+  if (covered.length === 0) errors.push(`${id} has no story`);
 }
 
 // ---- requirement → route → function, from the comments in the code
@@ -221,7 +251,8 @@ Requirement → story → acceptance criterion → test. ${known.length - missin
 - **API tests** run the real server code. **Screen tests** run on the in-browser mock API, so they do
   not prove a rule the server owns.
 - A test appears here when its name ends with the criterion's id. Whether it passes is in the CI run.
-- [Requirement → criteria → tests](#requirement--criteria--tests) starts from the SRS. The tables per
+- [Use case → stories](#use-case--stories) starts from the use cases of the SRS.
+- [Requirement → criteria → tests](#requirement--criteria--tests) starts from its requirements. The tables per
   story after it have the test names. The last one, [Requirement → route → function](#requirement--route--function), has the code.
 
 ## Criteria without a test
@@ -229,6 +260,27 @@ Requirement → story → acceptance criterion → test. ${known.length - missin
 Each one says in the [user stories](user-stories.md) how it is checked instead, or why it is not.
 
 ${missing.map((id) => `- ${id}: ${reasons.get(id) ?? '**no reason given**'}`).join('\n')}
+
+## Use case → stories
+
+Every use case of the [SRS](${srsPath}) with the stories that name it. A flow such as 5a means the
+story covers only that flow. A use case can lead into others, such as UC-04 into UC-23: look those up too.
+
+| Use case | Stories |
+| --- | --- |
+${[...useCases]
+  .map(
+    ([id, { name, stories: covered }]) =>
+      `| ${id} ${name} | ${covered.join('<br>') || '**none**'} |`,
+  )
+  .join('\n')}
+
+Stories without a use case:
+
+${storyGroups
+  .filter(({ noUseCase }) => noUseCase)
+  .map(({ title, anchor, noUseCase }) => `- [${title}](#${anchor}): ${noUseCase}`)
+  .join('\n')}
 
 ## Requirement → criteria → tests
 

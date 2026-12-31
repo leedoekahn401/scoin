@@ -32,6 +32,8 @@ A story is done when every one of its criteria passes.
   put the manual check in the "Check" column. CI fails on a criterion with neither.
 - **Which requirement?** When the story names more than one, end the criterion with the ones it checks:
   `[FR-TOP-01, BR-07]`. They may be ones the story does not name. Without a list, a story's only requirement counts.
+- **Which use case?** The line under each story names its use cases after the requirements: `UC-04`, or
+  `UC-04 (5a)` when it covers only that flow. If none fits, write `no UC (reason)`.
 - **Issues and pull requests** name the ids they deliver.
 
 The tests in `e2e/` run on the in-browser mock API. They prove the screens, not the real API: a
@@ -40,8 +42,9 @@ rule the server owns needs a test in `apps/api`.
 **Which test checks which criterion, and which criteria check a requirement:** see
 [traceability](traceability.md). `pnpm trace:ac` writes that page from the test names and the lists above;
 run it after changing a criterion or a test name. CI fails when the page is out of date, a test names an
-id that is not here, a criterion names no requirement or one that is not in the SRS, or no criterion
-checks a requirement.
+id that is not here, a criterion names no requirement or one that is not in the SRS, no criterion
+checks a requirement, a story names neither a use case nor a reason, or a use case has no story. To go from
+a use case to its stories, see [Use case → stories](traceability.md#use-case--stories).
 
 ## Contents
 
@@ -103,7 +106,7 @@ link, **so that** I can sign in without ever registering myself.
 **As a** user, **I want** my session to last as long as my job needs and no longer, **so that** a
 shared device does not stay open to strangers.
 
-`S` · Sprint 1 · FR-AUTH-05 · all apps
+`S` · Sprint 1 · FR-AUTH-05 · UC-02 · all apps
 
 - **US-AUTH-04-AC1** Given I sign in and then do nothing, when 30 minutes (council admin, accountant, cafeteria manager), 12 hours (cashier) or 30 days (parent) have passed, then my session has expired.
 - **US-AUTH-04-AC2** Given an expired session, when the app tries to renew it, then it gets `401` and no new session is created.
@@ -114,7 +117,7 @@ shared device does not stay open to strangers.
 
 **As the** school, **I want** repeated wrong passwords to lock an account, **so that** passwords cannot be guessed.
 
-`C` · Sprint 1 · FR-AUTH-06, NFR-SEC-07 · all apps
+`C` · Sprint 1 · FR-AUTH-06, NFR-SEC-07 · UC-02 · all apps
 
 - **US-AUTH-05-AC1** Given 4 failed sign-ins in a row, when the 5th also fails, then the account locks for 15 minutes. [FR-AUTH-06]
 - **US-AUTH-05-AC2** Given a locked account, when I use the right password, then I am refused and told when the lock ends. [FR-AUTH-06]
@@ -124,7 +127,7 @@ shared device does not stay open to strangers.
 
 **As a** parent, **I want** to change my name, phone and password, **so that** the school can reach me.
 
-`M` · Sprint 1 · FR-AUTH-02 · Parent `/account`
+`M` · Sprint 1 · FR-AUTH-02 · UC-02 · Parent `/account`
 
 - **US-AUTH-06-AC1** Given I am signed in, when I save a new name or phone, then the change is kept; my role, email and account id cannot be changed this way.
 - **US-AUTH-06-AC2** Given the right current password and a different new one of at least 8 characters, when I change it, then only the new password works. [FR-AUTH-02, NFR-SEC-02]
@@ -178,7 +181,7 @@ don't have to send cash to school.
 
 **As a** parent, **I want** a list of my top-ups with their status, **so that** I can check a payment went through.
 
-`S` · Sprint 2 · FR-TOP-10 · Parent `/topups`
+`S` · Sprint 2 · FR-TOP-10 · UC-04 (3a) · Parent `/topups`
 
 - **US-PAR-04-AC1** Given I have top-ups, when I open the list, then they are newest first, each with its amount and status: pending, paid, expired or cancelled.
 - **US-PAR-04-AC2** Given another family's child, when I open the list, then their top-ups are not in it. [FR-TOP-10, FR-FAM-04]
@@ -240,7 +243,7 @@ stay in control of what they get.
 
 **As a** parent, **I want** one list of everything that happened, with an unread count, **so that** I don't miss anything.
 
-`M` · Sprint 2 · FR-NOT-01, FR-NOT-03 · Parent `/notifications`
+`M` · Sprint 2 · FR-NOT-01, FR-NOT-03 · no UC (the SRS has no use case for notifications yet) · Parent `/notifications`
 
 - **US-PAR-09-AC1** Given a top-up is paid, the balance gets low, my child sends a request or the card is locked, when it happens, then each linked parent gets one notification in the app and one email. [FR-NOT-03]
 - **US-PAR-09-AC2** Given I have notifications, when I open the list, then they are newest first with the number of unread ones. [FR-NOT-01]
@@ -252,7 +255,7 @@ stay in control of what they get.
 
 **As a** parent, **I want** to turn off email for some notification types, **so that** my inbox stays quiet.
 
-`C` · Sprint 3 · FR-NOT-04 · Parent `/account`
+`C` · Sprint 3 · FR-NOT-04 · no UC (the SRS has no use case for notifications yet) · Parent `/account`
 
 - **US-PAR-10-AC1** Given I turned email off for one type, when that event happens, then I get no email for it but still the notification in the app; the other parent still gets theirs.
 - **US-PAR-10-AC2** Given the four types, when I switch one, then only that one changes and the choice is kept after a reload.
@@ -301,7 +304,7 @@ transactions, **so that** I know what I can still buy.
 
 **As a** student, **I want** to see my requests from the last 7 days and their status, **so that** I know whether credits are coming.
 
-`S` · Sprint 2 · FR-KIO-04 · Kiosk
+`S` · Sprint 2 · FR-KIO-04 · UC-06 · Kiosk
 
 - **US-KIO-04-AC1** Given requests from the last 7 days, when the home screen opens, then each is listed with its status, a declined one with the parent's reason, and older ones are not listed.
 
@@ -309,7 +312,7 @@ transactions, **so that** I know what I can still buy.
 
 **As a** student, **I want** the kiosk to sign me out when I walk away, **so that** the next student can't see my wallet.
 
-`M` · Sprint 2 · FR-KIO-05 · Kiosk
+`M` · Sprint 2 · FR-KIO-05 · UC-10, UC-11 · Kiosk
 
 - **US-KIO-05-AC1** Given I am signed in, when there is no input for 30 seconds, then the kiosk returns to the scan screen and my data is gone from it. [FR-KIO-05, NFR-PRV-03]
 - **US-KIO-05-AC2** Given I am signed in, when I tap "Done", then I am signed out at once and the session token no longer works.
@@ -385,7 +388,7 @@ and what they can still spend today, **so that** I know the card belongs to the 
 
 **As a** cashier, **I want** to run the POS by keyboard and touch, with the scan field always focused, **so that** the queue keeps moving.
 
-`S` · Sprint 2 · FR-POS-09 · POS
+`S` · Sprint 2 · FR-POS-09 · UC-08 · POS
 
 - **US-POS-06-AC1** Given the sell screen, when I scan a card without clicking anywhere first, then the code is captured.
 - **US-POS-06-AC2** Given only a keyboard, or only a touch screen, when I ring up an order, then I can add items, scan, charge and start the next order.
@@ -410,7 +413,7 @@ and what they can still spend today, **so that** I know the card belongs to the 
 
 **As a** cafeteria manager, **I want** to mark an item sold out for the day in one tap, **so that** cashiers stop selling it.
 
-`S` · Sprint 1 · FR-MENU-03 · Admin `/menu`, POS
+`S` · Sprint 1 · FR-MENU-03 · UC-12 · Admin `/menu`, POS
 
 - **US-MGR-02-AC1** Given an item on sale, when I mark it sold out, then it leaves the POS menu and orders containing it are refused for the rest of the day.
 - **US-MGR-02-AC2** Given an item marked sold out, when the next day starts (Vietnam time), then it is on the POS menu again by itself.
@@ -501,7 +504,7 @@ leaving student gets their money back.
 
 **As an** accountant, **I want** to post an adjustment with a reason, **so that** I can correct an error after the same-day void window.
 
-`M` · Sprint 3 · FR-RFD-02, FR-WAL-04, BR-10, FR-WAL-03, BR-02 · Admin `/money/refunds`
+`M` · Sprint 3 · FR-RFD-02, FR-WAL-04, BR-10, FR-WAL-03, BR-02 · no UC (the SRS has no use case for adjustments yet) · Admin `/money/refunds`
 
 - **US-ACC-05-AC1** Given a student, when I post a positive or negative amount with a reason, then a new adjustment entry changes the balance by that amount and is listed with my name. [FR-RFD-02, FR-WAL-04, BR-10]
 - **US-ACC-05-AC2** Given a negative amount larger than the balance, when I submit, then it is refused and the balance does not change. [FR-WAL-03, BR-02]
@@ -596,7 +599,7 @@ dashboard, **so that** the books match the bank.
 
 **As a** council admin, **I want** to register and revoke kiosk devices, **so that** only school kiosks can sign students in.
 
-`S` · Sprint 2 · FR-ADM-06 · Admin `/settings/kiosks`
+`S` · Sprint 2 · FR-ADM-06 · no UC (the SRS has no use case for kiosk devices yet) · Admin `/settings/kiosks`
 
 - **US-ADM-07-AC1** Given a new kiosk, when I register it, then its key is shown once, and only a hash of it is stored; the key is not in the audit log.
 - **US-ADM-07-AC2** Given a registered kiosk, when I revoke it, then it is refused from the next call and its open student sessions end.
@@ -643,7 +646,7 @@ PINs, users, roles, prices and settings, **so that** I can answer "who did this?
 
 **As an** accountant, **I want** every balance to be provably the sum of its ledger, **so that** the money can be audited.
 
-`M` · Sprint 1–3 · FR-WAL-02, FR-WAL-03, FR-WAL-04, FR-WAL-05, NFR-REL-01, NFR-REL-02, NFR-REL-03 · [ADR 0002](adr/0002-ledger-with-row-locking.md), [ADR 0006](adr/0006-double-entry-ledger.md)
+`M` · Sprint 1–3 · FR-WAL-02, FR-WAL-03, FR-WAL-04, FR-WAL-05, NFR-REL-01, NFR-REL-02, NFR-REL-03 · no UC (a rule for every movement of credits) · [ADR 0002](adr/0002-ledger-with-row-locking.md), [ADR 0006](adr/0006-double-entry-ledger.md)
 
 - **US-SYS-03-AC1** Given any movement of credits, when it is posted, then it is one transaction of two entries that cancel out, between the student and a school wallet, with type, resulting balance, source, actor and time. [FR-WAL-02, NFR-REL-01]
 - **US-SYS-03-AC2** Given a balance, when anything other than a ledger entry tries to change it, then the database refuses (ADR 0006). [FR-WAL-02]
