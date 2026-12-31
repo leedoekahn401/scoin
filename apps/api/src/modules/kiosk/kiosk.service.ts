@@ -30,13 +30,14 @@ export interface KioskCardInfo {
   hasPin: boolean;
 }
 
-/** BE-2 — devices (FR-ADM-06), card + PIN sessions and /kiosk/me (FR-KIO-01, 02, 04, 05). */
+/** BE-2 — devices, card + PIN sessions and /kiosk/me. */
 export class KioskService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly wallets: WalletService,
   ) {}
 
+  /** FR-ADM-06 */
   async devices(): Promise<KioskDevice[]> {
     const rows = await this.prisma.kioskDevice.findMany({ orderBy: { createdAt: 'desc' } });
     return rows.map((d) => ({
@@ -48,7 +49,7 @@ export class KioskService {
     }));
   }
 
-  /** The key is returned once; only its hash is stored. */
+  /** FR-ADM-06: the key is returned once; only its hash is stored. */
   async register(name: string): Promise<CreateKioskDeviceResult> {
     const deviceKey = randomToken();
     const device = await this.prisma.kioskDevice.create({
@@ -57,7 +58,7 @@ export class KioskService {
     return { id: device.id, name: device.name, deviceKey };
   }
 
-  /** Revoking also ends the device's open sessions. */
+  /** FR-ADM-06: revoking also ends the device's open sessions. */
   async revoke(id: string, now: Date = new Date()): Promise<Audited<{ active: boolean }>> {
     const { active } = ensureFound(
       await this.prisma.kioskDevice.findUnique({ where: { id } }),
@@ -73,7 +74,7 @@ export class KioskService {
     return new Audited({ active: false }, { active });
   }
 
-  /** Greets the student before the PIN pad (docs/frontend/API-NOTES.md). */
+  /** FR-KIO-01: greets the student before the PIN pad (docs/frontend/API-NOTES.md). */
   async identify(cardCode: string, now: Date = new Date()): Promise<KioskCardInfo> {
     const { student } = await findActiveCard(this.prisma, cardCode);
     return {

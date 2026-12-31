@@ -9,12 +9,15 @@ import { assignPaymentSchema, ignorePaymentSchema } from './dto/resolve-payment.
 import { sepayWebhookSchema } from './dto/sepay-webhook.dto';
 import { sepayService } from './sepay.service';
 
-/** BE-1 — FR-TOP-03, 04, 06, 07; UC-15, UC-23 */
+/** BE-1 — UC-15, UC-23 */
 export const sepayRouter = Router();
 const tag = 'sepay';
 const roles = PERMISSIONS.FINANCE;
 
-/** SePay retries until it gets 200/201 with exactly {"success": true} (B6). */
+/**
+ * FR-TOP-03, FR-TOP-04, FR-TOP-06, FR-TOP-09, FR-TOP-11, FR-NOT-03: SePay retries until it gets
+ * 200/201 with exactly {"success": true} (B6).
+ */
 route(sepayRouter, {
   method: 'post',
   path: '/webhooks/sepay',
@@ -32,7 +35,7 @@ route(sepayRouter, {
   },
 });
 
-/** ?status=UNMATCHED&from&to */
+/** FR-TOP-06: ?status=UNMATCHED&from&to */
 route(sepayRouter, {
   method: 'get',
   path: '/admin/sepay-transactions',
@@ -43,7 +46,9 @@ route(sepayRouter, {
   handler: (req) => paymentsService.list(parsedQuery(req, listSepayTransactionsQuery)),
 });
 
-/** {studentId, note?} — credits the wallet with TOPUP_SEPAY, status RESOLVED. */
+/**
+ * FR-TOP-07, FR-NOT-03: {studentId, note?} — credits the wallet with TOPUP_SEPAY, status RESOLVED.
+ */
 route(sepayRouter, {
   method: 'post',
   path: '/admin/sepay-transactions/:id/assign',
@@ -56,7 +61,7 @@ route(sepayRouter, {
   handler: (req) => paymentsService.assign(currentUser(req).id, param(req), req.body),
 });
 
-/** {reason} */
+/** FR-TOP-07: {reason} */
 route(sepayRouter, {
   method: 'post',
   path: '/admin/sepay-transactions/:id/ignore',

@@ -39,7 +39,10 @@ export class SettingsService {
     return readNumber(row?.value, RULES.PIN_THRESHOLD_CREDITS);
   }
 
-  /** GET /settings/public: limits needed by POS and Parent PWA without admin access. */
+  /**
+   * FR-ADM-05, FR-TOP-01: GET /settings/public: limits needed by POS and Parent PWA without admin
+   * access.
+   */
   async getPublic(): Promise<PublicSettings> {
     const all = await this.readAll(this.prisma);
     return {
@@ -50,12 +53,12 @@ export class SettingsService {
     };
   }
 
-  /** GET /admin/settings (FR-ADM-05). */
+  /** FR-ADM-05: GET /admin/settings. */
   async get(): Promise<Settings> {
     return this.readAll(this.prisma);
   }
 
-  /** PUT /admin/settings (FR-ADM-05, FR-AUD-01): persists all keys and writes before/after audit. */
+  /** FR-ADM-05, FR-AUD-01: PUT /admin/settings: persists all keys and writes before/after audit. */
   async update(dto: Settings, actorId: string, ip?: string): Promise<Settings> {
     if (dto.topUpMinCredits > dto.topUpMaxCredits) {
       throw badRequest('topUpMinCredits must not exceed topUpMaxCredits', {

@@ -17,6 +17,7 @@ function escapeXml(text: string): string {
 export class MockPaymentProvider implements PaymentProvider {
   readonly name = 'mock';
 
+  /** FR-TOP-02: a placeholder image instead of the VietQR (C-02). */
   checkout({
     paymentCode,
     amountVnd,

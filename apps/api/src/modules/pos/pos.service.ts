@@ -30,7 +30,7 @@ interface Limited {
   dailyLimitCredits: number | null;
 }
 
-/** BE-2 — lookup, charge, void (FR-POS-01…08, UC-08, UC-09, B5). */
+/** BE-2 — lookup, charge, void (UC-08, UC-09, B5). */
 export class PosService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -75,7 +75,7 @@ export class PosService {
       }));
   }
 
-  /** FR-POS-04, NFR-PRV-02: only what the cashier needs to check the card holder. */
+  /** FR-POS-04, FR-POS-06, NFR-PRV-02: only what the cashier needs to check the card holder. */
   async lookup(cardCode: string, now: Date = new Date()): Promise<PosLookupResult> {
     const { student } = await findActiveCard(this.prisma, cardCode);
     const wallet = ensureFound(
@@ -94,7 +94,7 @@ export class PosService {
     };
   }
 
-  /** FR-POS-05/06, FR-AUD-01, B5: charge a cart to the student's wallet, at most once per idempotencyKey. */
+  /** FR-POS-05, FR-POS-06, FR-CTL-03, FR-AUD-01, B5: charge a cart, at most once per idempotencyKey. */
   async charge(cashierId: string, dto: CreateOrderDto, ip?: string): Promise<CreateOrderResult> {
     const existing = await this.prisma.order.findUnique({
       where: { idempotencyKey: dto.idempotencyKey },
@@ -193,7 +193,7 @@ export class PosService {
     return orders.map(toOrder);
   }
 
-  /** FR-POS-07, BR-10: same-day void with a reversal; cashiers only their own orders. */
+  /** FR-POS-07, FR-WAL-04, BR-10: same-day void with a reversal; cashiers only their own orders. */
   async void(user: AuthUser, id: string, reason: string, now: Date = new Date()): Promise<Order> {
     const { order, balanceAfter } = await this.prisma.$transaction(async (tx) => {
       const found = ensureFound(await tx.order.findUnique({ where: { id } }), 'Order');
@@ -239,7 +239,7 @@ export class PosService {
     return toOrder(order);
   }
 
-  /** ITEM_UNAVAILABLE unless every line is on sale today; prices are copied (BR-13). */
+  /** FR-MENU-02, BR-13: copies names and prices; ITEM_UNAVAILABLE unless every line is on sale today. */
   private async priceLines(items: CreateOrderDto['items']) {
     const today = vnToday();
     const found = await this.prisma.menuItem.findMany({

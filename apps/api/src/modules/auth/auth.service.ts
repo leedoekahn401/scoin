@@ -103,6 +103,7 @@ async function lockAuthAccount(tx: Prisma.TransactionClient, id: string) {
 export class AuthService {
   constructor(private readonly prisma: PrismaClient) {}
 
+  /** FR-AUTH-01, FR-AUTH-06: 5 wrong passwords lock the account for 15 minutes. */
   async login(dto: LoginDto) {
     const identifier = dto.identifier.trim().toLowerCase();
     const byEmail = identifier.includes('@');
@@ -168,6 +169,7 @@ export class AuthService {
     return attempt.session;
   }
 
+  /** FR-AUTH-05: trades a refresh token for a new one, once. */
   async refresh(token: string | undefined) {
     if (!token) throw unauthenticated();
     const tokenHash = hashRefreshToken(token);
@@ -193,6 +195,7 @@ export class AuthService {
     });
   }
 
+  /** FR-AUTH-05 */
   async logout(token: string | undefined): Promise<void> {
     if (!token) return;
 
@@ -202,6 +205,7 @@ export class AuthService {
     });
   }
 
+  /** FR-AUTH-02 */
   async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -226,6 +230,7 @@ export class AuthService {
     if (!count) throw unauthenticated('Invalid credentials', 'INVALID_CREDENTIALS');
   }
 
+  /** FR-AUTH-03 */
   async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase(), status: UserStatus.ACTIVE },
@@ -251,6 +256,7 @@ export class AuthService {
     void this.sendPasswordResetEmail(user.email, link, tokenHash);
   }
 
+  /** FR-AUTH-02, FR-AUTH-03, FR-FAM-01: the setup link and the recovery link both end here. */
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(dto.token)) throw invalidResetToken();
 
@@ -306,6 +312,7 @@ export class AuthService {
     }
   }
 
+  /** FR-AUTH-05: the refresh token lives as long as the role may stay idle. */
   private async issueSession(
     db: Prisma.TransactionClient,
     user: { id: string; email: string | null; role: Role },
@@ -330,6 +337,7 @@ export class AuthService {
     return { accessToken, expiresIn, refreshToken, refreshExpiresAt };
   }
 
+  /** FR-AUTH-01 */
   async me(userId: string): Promise<Me> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -341,6 +349,7 @@ export class AuthService {
     return toMe(user);
   }
 
+  /** FR-AUTH-02, FR-NOT-04 */
   async updateMe(userId: string, dto: UpdateMeDto): Promise<Me> {
     return this.prisma.$transaction(async (tx) => {
       // Serialize read/merge/write so concurrent updates of different email settings survive.

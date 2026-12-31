@@ -35,7 +35,7 @@ export class CardsService {
     private readonly wallets: WalletService,
   ) {}
 
-  /** FR-CTL-04: only a linked parent may lock the child's current card. */
+  /** FR-CTL-04, FR-FAM-04: only a linked parent may lock the child's current card. */
   async lockByParent(parentId: string, studentId: string): Promise<ChildDetail> {
     const { child, lockedCard } = await this.prisma.$transaction(async (tx) => {
       const link = await tx.parentStudent.findUnique({
@@ -68,7 +68,10 @@ export class CardsService {
     return child;
   }
 
-  /** Issues a new ACTIVE card; any previous non-REPLACED card becomes REPLACED (BR-12). */
+  /**
+   * FR-ADM-02, FR-CTL-04: issues a new ACTIVE card; any previous non-REPLACED card becomes REPLACED
+   * (BR-12).
+   */
   async issue(studentId: string, issuedById: string): Promise<Card> {
     ensureFound(
       await this.prisma.student.findUnique({ where: { id: studentId }, select: { id: true } }),
@@ -94,7 +97,7 @@ export class CardsService {
     return toCard(created);
   }
 
-  /** Locks an ACTIVE card and notifies linked parents in-app and by email (FR-ADM-02, FR-NOT-03). */
+  /** FR-ADM-02: locks an ACTIVE card and notifies linked parents in-app and by email (FR-NOT-03). */
   async lockByAdmin(cardId: string): Promise<Audited<Card>> {
     const existing = ensureFound(
       await this.prisma.card.findUnique({ where: { id: cardId } }),
@@ -119,7 +122,7 @@ export class CardsService {
     return new Audited(toCard(updated), toCard(existing));
   }
 
-  /** Returns printable card data for the requested students that have an ACTIVE card. */
+  /** FR-ADM-02: printable card data for the requested students that have an ACTIVE card. */
   async print(rawStudentIds: string): Promise<PrintableCard[]> {
     const ids = Array.from(
       new Set(

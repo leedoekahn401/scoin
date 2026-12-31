@@ -7,11 +7,11 @@ import { route } from '../../common/http/route';
 import { createKioskDeviceSchema, identifyCardSchema, kioskSignInSchema } from './dto/kiosk.dto';
 import { kioskService } from './kiosk.service';
 
-/** BE-2 — FR-KIO-01…06, FR-ADM-06, UC-10 */
+/** BE-2 — UC-10. Every /kiosk route runs the kioskDevice guard (FR-KIO-06). */
 export const kioskRouter = Router();
 const tag = 'kiosk';
 
-/** {cardCode} → name, class, photo, PIN state; greets the student before the PIN pad. */
+/** FR-KIO-01: {cardCode} → name, class, photo, PIN state; greets the student before the PIN pad. */
 route(kioskRouter, {
   method: 'post',
   path: '/kiosk/cards/identify',
@@ -26,9 +26,9 @@ route(kioskRouter, {
 });
 
 /**
- * {cardCode, pin} → session token; expires 2 minutes after last activity.
- * 422 with CARD_INACTIVE, PIN_NOT_SET, PIN_INVALID or PIN_LOCKED. Limited per kiosk, not per IP:
- * all kiosks of the school share one address.
+ * FR-KIO-01: {cardCode, pin} → session token; expires 2 minutes after last activity. 422 with
+ * CARD_INACTIVE, PIN_NOT_SET, PIN_INVALID or PIN_LOCKED. Limited per kiosk, not per IP: all kiosks
+ * of the school share one address.
  */
 route(kioskRouter, {
   method: 'post',
@@ -45,7 +45,10 @@ route(kioskRouter, {
   handler: (req) => kioskService.signIn(req.kioskDeviceId!, req.body),
 });
 
-/** Balance, today's spending, daily limit, last 10 transactions, requests from 7 days. */
+/**
+ * FR-KIO-02, FR-KIO-04: balance, today's spending, daily limit, last 10 transactions, requests from
+ * 7 days.
+ */
 route(kioskRouter, {
   method: 'get',
   path: '/kiosk/me',
@@ -55,6 +58,7 @@ route(kioskRouter, {
   handler: (req) => kioskService.me(req.kioskStudentId!),
 });
 
+/** FR-KIO-05: "Done", or the 30-second idle timer in the kiosk app. */
 route(kioskRouter, {
   method: 'delete',
   path: '/kiosk/sessions/current',
@@ -65,6 +69,7 @@ route(kioskRouter, {
   handler: (req) => kioskService.signOut(req.kioskSessionId!),
 });
 
+/** FR-ADM-06 */
 route(kioskRouter, {
   method: 'get',
   path: '/admin/kiosk-devices',
@@ -74,7 +79,7 @@ route(kioskRouter, {
   handler: () => kioskService.devices(),
 });
 
-/** Returns the device key once; only its hash is stored. */
+/** FR-ADM-06: returns the device key once; only its hash is stored. */
 route(kioskRouter, {
   method: 'post',
   path: '/admin/kiosk-devices',
@@ -86,6 +91,7 @@ route(kioskRouter, {
   handler: (req) => kioskService.register(req.body.name),
 });
 
+/** FR-ADM-06 */
 route(kioskRouter, {
   method: 'delete',
   path: '/admin/kiosk-devices/:id',

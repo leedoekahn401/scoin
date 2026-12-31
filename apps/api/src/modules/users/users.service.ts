@@ -53,6 +53,7 @@ function toUserProfile(user: UserProfileRow): UserProfile {
 export class UsersService {
   constructor(private readonly prisma: PrismaClient) {}
 
+  /** FR-ADM-04: a cafeteria manager sees cashiers only. */
   async list(actor: AuthUser, query: ListUsersQuery): Promise<Paginated<UserProfile>> {
     const canManageStaff = can(actor.role, Capability.MANAGE_STAFF);
     const canManageCashiers = can(actor.role, Capability.MANAGE_CASHIERS);
@@ -91,6 +92,7 @@ export class UsersService {
     return { ...page, items: page.items.map(toUserProfile) };
   }
 
+  /** FR-ADM-04: a cafeteria manager creates cashiers only. */
   async create(actor: AuthUser, dto: CreateUserDto): Promise<UserProfile> {
     const allowed =
       can(actor.role, Capability.MANAGE_STAFF) ||
@@ -140,6 +142,7 @@ export class UsersService {
     }
   }
 
+  /** FR-ADM-04: a cafeteria manager changes and deactivates cashiers only. */
   async update(actor: AuthUser, id: string, dto: UpdateUserDto): Promise<Audited<UserProfile>> {
     const target = ensureFound(
       await this.prisma.user.findUnique({ where: { id }, select: userProfileSelect }),

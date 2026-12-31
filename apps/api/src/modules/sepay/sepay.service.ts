@@ -26,10 +26,11 @@ export function toIncomingTransfer(payload: SepayWebhook): IncomingTransfer {
   };
 }
 
-/** BE-1 — B5 "SePay webhook": dedup on id, match the code, credit the wallet (FR-TOP-03, 04). */
+/** BE-1 — B5 "SePay webhook": dedup on id, match the code, credit the wallet. */
 export class SepayService {
   constructor(private readonly payments: PaymentsService) {}
 
+  /** FR-TOP-03, FR-TOP-04: PaymentsService.receiveTransfer() does the work. */
   async handleWebhook(payload: SepayWebhook): Promise<void> {
     await this.payments.receiveTransfer(toIncomingTransfer(payload));
   }

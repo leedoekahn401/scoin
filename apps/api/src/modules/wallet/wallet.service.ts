@@ -67,7 +67,7 @@ export class WalletService {
     return wallet;
   }
 
-  /** Adds credits: TOPUP_SEPAY, TOPUP_CASH, VOID_REVERSAL, positive ADJUSTMENT. */
+  /** FR-WAL-02: adds credits: TOPUP_SEPAY, TOPUP_CASH, VOID_REVERSAL, positive ADJUSTMENT. */
   async credit(
     tx: Prisma.TransactionClient,
     movement: WalletMovement,
@@ -80,7 +80,10 @@ export class WalletService {
     return this.post(tx, movement, wallet.id, school, wallet.id);
   }
 
-  /** Removes credits: PURCHASE, REFUND, negative ADJUSTMENT. Throws INSUFFICIENT_BALANCE. */
+  /**
+   * FR-WAL-02, FR-WAL-03: removes credits: PURCHASE, REFUND, negative ADJUSTMENT. Throws
+   * INSUFFICIENT_BALANCE.
+   */
   async debit(
     tx: Prisma.TransactionClient,
     movement: WalletMovement,

@@ -57,7 +57,7 @@ function toNotification(row: PrismaNotification): Notification {
   };
 }
 
-/** BE-4 — FR-NOT-01…04: in-app notifications and email alerts. */
+/** BE-4 — in-app notifications and email alerts. */
 export class NotificationsService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -105,7 +105,10 @@ export class NotificationsService {
     });
   }
 
-  /** FR-REQ-01: in-app notice for each linked parent, written inside the request transaction. */
+  /**
+   * FR-REQ-01, FR-NOT-03: in-app notice for each linked parent, written inside the request
+   * transaction.
+   */
   async newRequest(db: Prisma.TransactionClient, parentIds: string[], request: CreditRequestRow) {
     await db.notification.createMany({
       data: parentIds.map((userId) => ({
@@ -119,7 +122,7 @@ export class NotificationsService {
   }
 
   /**
-   * FR-NOT-03, FR-NOT-04: email each linked parent unless they turned NEW_REQUEST off.
+   * FR-REQ-01, FR-NOT-03: email each linked parent unless they turned NEW_REQUEST off.
    * Best effort after commit: a mail outage must not undo the request or the in-app notice.
    */
   async emailNewRequest(request: CreditRequest): Promise<void> {
@@ -151,7 +154,7 @@ export class NotificationsService {
   }
 
   /**
-   * FR-NOT-02, FR-NOT-03, FR-NOT-04: alert linked parents once (in-app + email) when the balance
+   * FR-NOT-02, FR-NOT-03: alert linked parents once (in-app + email) when the balance
    * drops below the student's threshold, and re-arm once it returns to or above the threshold.
    */
   async checkLowBalance(studentId: string, balance: number, balanceBefore: number): Promise<void> {
@@ -211,7 +214,7 @@ export class NotificationsService {
     );
   }
 
-  /** FR-NOT-03, FR-NOT-04: notify linked parents (in-app + email) when a top-up is credited. */
+  /** FR-NOT-03: notify linked parents (in-app + email) when a top-up is credited. */
   async topUpPaid(input: TopUpPaidAlertInput): Promise<void> {
     if (input.balanceAfter !== undefined) {
       await this.rearmLowBalance(input.studentId, input.balanceAfter);
@@ -262,7 +265,7 @@ export class NotificationsService {
     );
   }
 
-  /** FR-NOT-03, FR-NOT-04: notify linked parents (in-app + email) when a student's card is locked. */
+  /** FR-NOT-03: notify linked parents (in-app + email) when a student's card is locked. */
   async cardLocked(input: CardLockedAlertInput): Promise<void> {
     const student = await this.prisma.student.findUnique({
       where: { id: input.studentId },
@@ -303,6 +306,7 @@ export class NotificationsService {
     );
   }
 
+  /** FR-NOT-04: every parent email goes through here; skips a parent who turned this type off. */
   private async emailParents(
     parents: ParentEmailTarget[],
     type: NotificationTypeUnion,

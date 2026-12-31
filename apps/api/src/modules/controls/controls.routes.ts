@@ -5,10 +5,13 @@ import { route } from '../../common/http/route';
 import { controlsService } from './controls.service';
 import { updateControlsSchema } from './dto/update-controls.dto';
 
-/** BE-3 — FR-CTL-01…03 */
+/** BE-3 — UC-05 */
 export const controlsRouter = Router();
 
-/** {dailyLimitCredits, lowBalanceThreshold}; null turns a control off. */
+/**
+ * FR-CTL-01, FR-CTL-02, FR-CTL-03, FR-FAM-04: {dailyLimitCredits, lowBalanceThreshold}; null turns
+ * a control off.
+ */
 route(controlsRouter, {
   method: 'patch',
   path: '/parent/children/:studentId/controls',

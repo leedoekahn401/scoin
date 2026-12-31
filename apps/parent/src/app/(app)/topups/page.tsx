@@ -29,6 +29,7 @@ import Link from 'next/link';
 
 import { queryKeys } from '@/lib/query-keys';
 
+/** FR-TOP-10: "Nạp lại" only opens /topup with the same child and amount; confirming there creates it. */
 export default function TopUpsPage() {
   const api = useApi();
   const topUps = useQuery({

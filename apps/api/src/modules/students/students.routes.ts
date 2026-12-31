@@ -19,7 +19,7 @@ const tag = 'students';
 
 // ---- parent (FR-FAM-04: only linked children)
 
-/** Linked children with balance. */
+/** FR-FAM-04: linked children with balance. */
 route(studentsRouter, {
   method: 'get',
   path: '/parent/children',
@@ -29,7 +29,7 @@ route(studentsRouter, {
   handler: (req) => studentsService.listChildren(currentUser(req).id),
 });
 
-/** Balance, today's spending, controls, card status. */
+/** FR-FAM-04: balance, today's spending, controls, card status. */
 route(studentsRouter, {
   method: 'get',
   path: '/parent/children/:studentId',
@@ -39,7 +39,7 @@ route(studentsRouter, {
   handler: (req) => studentsService.getChild(currentUser(req).id, idParam(req, 'studentId')),
 });
 
-/** ?from&to&type&page — ledger with order items. */
+/** FR-FAM-04: ?from&to&type&page — ledger with order items. */
 route(studentsRouter, {
   method: 'get',
   path: '/parent/children/:studentId/transactions',
@@ -57,6 +57,7 @@ route(studentsRouter, {
 
 // ---- admin
 
+/** FR-ADM-01 */
 route(studentsRouter, {
   method: 'get',
   path: '/admin/students',
@@ -68,7 +69,7 @@ route(studentsRouter, {
   handler: (req) => studentsService.listAdmin(parsedQuery(req, listStudentsQuery)),
 });
 
-/** Creates the student and a 0-credit wallet (FR-WAL-01). */
+/** FR-ADM-01, FR-WAL-01: creates the student and a 0-credit wallet. */
 route(studentsRouter, {
   method: 'post',
   path: '/admin/students',
@@ -80,7 +81,10 @@ route(studentsRouter, {
   handler: (req) => studentsService.create(req.body),
 });
 
-/** CSV upload (student code, full name, class, optional photo); per-row result. */
+/**
+ * FR-ADM-01, FR-WAL-01: CSV upload (student code, full name, class, optional photo); per-row
+ * result.
+ */
 route(studentsRouter, {
   method: 'post',
   path: '/admin/students/import',
@@ -92,6 +96,7 @@ route(studentsRouter, {
   handler: (req) => studentsService.importCsv(req.body.csv),
 });
 
+/** FR-ADM-01 */
 route(studentsRouter, {
   method: 'get',
   path: '/admin/students/:id',
@@ -102,7 +107,7 @@ route(studentsRouter, {
   handler: (req) => studentsService.getAdmin(idParam(req)),
 });
 
-/** Wallet history on the admin student detail page (docs/frontend/API-NOTES.md). */
+/** FR-ADM-01: wallet history on the admin student detail page (docs/frontend/API-NOTES.md). */
 route(studentsRouter, {
   method: 'get',
   path: '/admin/students/:id/transactions',
@@ -113,7 +118,7 @@ route(studentsRouter, {
   handler: (req) => studentsService.adminTransactions(idParam(req), parsedQuery(req, pageQuery)),
 });
 
-/** Edit or deactivate; deactivation needs a 0 balance (BR-14). */
+/** FR-ADM-01: edit or deactivate; deactivation needs a 0 balance (BR-14). */
 route(studentsRouter, {
   method: 'patch',
   path: '/admin/students/:id',
@@ -125,6 +130,7 @@ route(studentsRouter, {
   handler: (req) => studentsService.update(idParam(req), req.body),
 });
 
+/** FR-ADM-03 */
 route(studentsRouter, {
   method: 'put',
   path: '/admin/students/:id/pin',

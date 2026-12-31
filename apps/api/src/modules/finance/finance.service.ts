@@ -35,7 +35,7 @@ const refundInclude = {
 
 type RefundRow = Prisma.RefundGetPayload<{ include: typeof refundInclude }>;
 
-/** BE-1 — refunds (FR-RFD-01) and adjustments (BR-10). */
+/** BE-1 — refunds (FR-RFD-01) and adjustments (FR-RFD-02, BR-10). */
 export class FinanceService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -80,7 +80,7 @@ export class FinanceService {
     return toRefund(refund);
   }
 
-  /** The latest refunds, newest first. */
+  /** FR-RFD-01: the latest refunds, newest first. */
   async listRefunds(): Promise<Refund[]> {
     const rows = await this.prisma.refund.findMany({
       orderBy: { createdAt: 'desc' },
@@ -91,9 +91,10 @@ export class FinanceService {
   }
 
   /**
-   * BR-10: a signed correction after the same-day void window has passed. Positive credits the
-   * student from the ADJUSTMENT wallet, negative debits back to it (never below 0:
-   * ADJUSTMENT_NEGATIVE_BALANCE). Deactivated students can be adjusted, as they can be refunded.
+   * FR-RFD-02, FR-WAL-04, FR-NOT-02, BR-10: a signed correction after the same-day void window has
+   * passed. Positive credits the student from the ADJUSTMENT wallet, negative debits back to it (never
+   * below 0: ADJUSTMENT_NEGATIVE_BALANCE). Deactivated students can be adjusted, as they can be
+   * refunded.
    */
   async adjust(actorId: string, dto: CreateAdjustmentDto): Promise<Adjustment> {
     ensureFound(
@@ -130,7 +131,7 @@ export class FinanceService {
     );
   }
 
-  /** The latest adjustments, newest first. */
+  /** FR-RFD-02: the latest adjustments, newest first. */
   async listAdjustments(): Promise<Adjustment[]> {
     const rows = await this.prisma.ledgerTransaction.findMany({
       where: { type: LedgerType.ADJUSTMENT },

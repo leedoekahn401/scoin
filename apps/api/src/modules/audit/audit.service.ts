@@ -34,6 +34,7 @@ function toAuditLog(row: AuditRow): AuditLog {
 export class AuditService {
   constructor(private readonly prisma: PrismaClient) {}
 
+  /** FR-AUD-02 */
   async search(query: SearchAuditQuery): Promise<AuditLogPage> {
     const where: Prisma.AuditLogWhereInput = {};
 

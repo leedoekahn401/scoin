@@ -11,11 +11,14 @@ import {
 } from './dto/requests.dto';
 import { requestsService } from './requests.service';
 
-/** BE-2 — FR-REQ-01…04, FR-KIO-03, UC-11, UC-06 */
+/** BE-2 — UC-11, UC-06 */
 export const requestsRouter = Router();
 const tag = 'requests';
 
-/** Max 3 per day (BR-09); notifies every linked parent. 422 NO_PARENT_LINKED, REQUEST_LIMIT_REACHED. */
+/**
+ * FR-KIO-03, FR-REQ-01, FR-REQ-04, FR-NOT-03: max 3 per day (BR-09); notifies every linked parent.
+ * 422 NO_PARENT_LINKED, REQUEST_LIMIT_REACHED.
+ */
 route(requestsRouter, {
   method: 'post',
   path: '/kiosk/requests',
@@ -26,6 +29,7 @@ route(requestsRouter, {
   handler: (req) => requestsService.create(req.kioskStudentId!, req.body),
 });
 
+/** FR-REQ-02, FR-FAM-04 */
 route(requestsRouter, {
   method: 'get',
   path: '/parent/requests',
@@ -36,7 +40,10 @@ route(requestsRouter, {
   handler: (req) => requestsService.list(currentUser(req).id, parsedQuery(req, requestsQuery)),
 });
 
-/** Creates and returns a top-up for the request amount (or a changed amount). 422 REQUEST_CLOSED. */
+/**
+ * FR-REQ-02, FR-REQ-03, FR-FAM-04: creates and returns a top-up for the request amount (or a
+ * changed amount). 422 REQUEST_CLOSED.
+ */
 route(requestsRouter, {
   method: 'post',
   path: '/parent/requests/:id/approve',
@@ -48,7 +55,7 @@ route(requestsRouter, {
     requestsService.approve(currentUser(req).id, idParam(req), req.body.amountCredits),
 });
 
-/** 422 REQUEST_CLOSED. */
+/** FR-REQ-02, FR-REQ-03, FR-FAM-04: 422 REQUEST_CLOSED. */
 route(requestsRouter, {
   method: 'post',
   path: '/parent/requests/:id/decline',

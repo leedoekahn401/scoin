@@ -19,7 +19,7 @@ import { requestInclude, toCreditRequest } from './credit-request';
 
 const DAY_MS = 86_400_000;
 
-/** BE-2 — credit requests: FR-KIO-03, FR-REQ-01…04, UC-11, UC-06. */
+/** BE-2 — credit requests (UC-11, UC-06). */
 export class RequestsService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -27,7 +27,10 @@ export class RequestsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  /** UC-11: a PENDING request for 7 days; every linked parent is notified (FR-REQ-01). */
+  /**
+   * FR-KIO-03, FR-REQ-01, FR-REQ-04, UC-11: a PENDING request for 7 days; every linked parent is
+   * notified.
+   */
   async create(
     studentId: string,
     dto: KioskCreateRequestDto,
@@ -72,7 +75,7 @@ export class RequestsService {
     return request;
   }
 
-  /** FR-REQ-02: requests of the parent's linked children, newest first. */
+  /** FR-REQ-02, FR-FAM-04: requests of the parent's linked children, newest first. */
   async list(parentId: string, query: RequestsQuery): Promise<CreditRequest[]> {
     const rows = await this.prisma.creditRequest.findMany({
       where: { student: { parents: { some: { parentId } } }, status: query.status },
@@ -82,7 +85,7 @@ export class RequestsService {
     return rows.map(toCreditRequest);
   }
 
-  /** UC-06: closes the request for the other parent and starts a top-up (UC-04). */
+  /** FR-REQ-02, UC-06: closes the request for the other parent and starts a top-up (UC-04). */
   async approve(
     parentId: string,
     id: string,
@@ -107,7 +110,7 @@ export class RequestsService {
     }
   }
 
-  /** UC-06 alternative flow: decline with an optional reason. */
+  /** FR-REQ-02, UC-06 alternative flow: decline with an optional reason. */
   async decline(
     parentId: string,
     id: string,
@@ -121,6 +124,7 @@ export class RequestsService {
     );
   }
 
+  /** FR-FAM-04: a parent answers only for a linked child. */
   private async open(parentId: string, id: string) {
     const request = ensureFound(
       await this.prisma.creditRequest.findUnique({
@@ -133,7 +137,10 @@ export class RequestsService {
     return request;
   }
 
-  /** FR-REQ-03: the conditional update lets exactly one parent answer, even at the same moment. */
+  /**
+   * FR-REQ-03, FR-REQ-04: the conditional update lets exactly one parent answer, even at the same
+   * moment, and nobody once the request has expired.
+   */
   private async claim(
     parentId: string,
     id: string,

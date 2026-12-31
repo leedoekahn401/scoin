@@ -11,11 +11,12 @@ import {
 } from './dto/menu.dto';
 import { menuService } from './menu.service';
 
-/** BE-4 — FR-MENU-01…03, UC-12 */
+/** BE-4 — UC-12 */
 export const menuRouter = Router();
 const tag = 'admin: menu';
 const roles = PERMISSIONS.MENU_AND_CASHIERS;
 
+/** FR-MENU-01 */
 route(menuRouter, {
   method: 'get',
   path: '/admin/menu/categories',
@@ -25,6 +26,7 @@ route(menuRouter, {
   handler: () => menuService.listCategories(),
 });
 
+/** FR-MENU-01 */
 route(menuRouter, {
   method: 'post',
   path: '/admin/menu/categories',
@@ -36,6 +38,7 @@ route(menuRouter, {
   handler: (req) => menuService.createCategory(req.body),
 });
 
+/** FR-MENU-01 */
 route(menuRouter, {
   method: 'patch',
   path: '/admin/menu/categories/:id',
@@ -47,6 +50,7 @@ route(menuRouter, {
   handler: (req) => menuService.updateCategory(idParam(req), req.body),
 });
 
+/** FR-MENU-01 */
 route(menuRouter, {
   method: 'get',
   path: '/admin/menu/items',
@@ -57,6 +61,7 @@ route(menuRouter, {
   handler: (req) => menuService.listItems(parsedQuery(req, listMenuItemsQuery)),
 });
 
+/** FR-MENU-01 */
 route(menuRouter, {
   method: 'post',
   path: '/admin/menu/items',
@@ -68,7 +73,7 @@ route(menuRouter, {
   handler: (req) => menuService.createItem(req.body),
 });
 
-/** Price changes apply to new orders only (FR-MENU-02). */
+/** FR-MENU-01, FR-MENU-02: price changes apply to new orders only. */
 route(menuRouter, {
   method: 'patch',
   path: '/admin/menu/items/:id',
@@ -80,7 +85,7 @@ route(menuRouter, {
   handler: (req) => menuService.updateItem(idParam(req), req.body),
 });
 
-/** Sold out for today only (VN calendar day). */
+/** FR-MENU-03: sold out for today only (VN calendar day). */
 route(menuRouter, {
   method: 'post',
   path: '/admin/menu/items/:id/sold-out',
@@ -91,7 +96,7 @@ route(menuRouter, {
   handler: (req) => menuService.setSoldOut(idParam(req), true),
 });
 
-/** Clear sold-out status for today (FR-MENU-03, docs/frontend/API-NOTES.md). */
+/** FR-MENU-03: clear sold-out status for today (docs/frontend/API-NOTES.md). */
 route(menuRouter, {
   method: 'delete',
   path: '/admin/menu/items/:id/sold-out',

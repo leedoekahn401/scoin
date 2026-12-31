@@ -58,6 +58,7 @@ function dailyActivity<T extends { createdAt: Date }>(
 export class ReportsService {
   constructor(private readonly prisma: PrismaClient) {}
 
+  /** FR-RPT-01 */
   async sales(query: DateRangeParams): Promise<SalesReport> {
     const range = reportRange(query);
     const orders = await this.prisma.order.findMany({
@@ -128,6 +129,7 @@ export class ReportsService {
     };
   }
 
+  /** FR-RPT-02 */
   async topUps(query: DateRangeParams): Promise<TopUpReport> {
     const range = reportRange(query);
     // Each ledger transaction carries the posted amount once, independently of its two wallet entries.
@@ -164,6 +166,7 @@ export class ReportsService {
     };
   }
 
+  /** FR-RPT-03 */
   async balances(): Promise<BalancesReport> {
     const wallets = await this.prisma.wallet.findMany({
       where: { kind: WalletKind.STUDENT },
@@ -200,6 +203,7 @@ export class ReportsService {
     };
   }
 
+  /** FR-RPT-04 */
   async reconciliation(query: DateRangeParams): Promise<ReconciliationReport> {
     const range = reportRange(query);
     const transfers = await this.prisma.sepayTransaction.findMany({
@@ -258,6 +262,7 @@ export class ReportsService {
     };
   }
 
+  /** FR-RPT-05 */
   async dashboard(): Promise<DashboardReport> {
     const today = reportDay();
     const range = { from: addDays(today, -6), to: today };
@@ -321,6 +326,7 @@ function toCsv(rows: (string | number)[][]): string {
     .join('\n');
 }
 
+/** FR-RPT-01 */
 export function salesCsv(days: SalesReport['byDay']): string {
   return toCsv([
     ['date', 'orders', 'total_credits', 'total_vnd'],
@@ -333,6 +339,7 @@ export function salesCsv(days: SalesReport['byDay']): string {
   ]);
 }
 
+/** FR-RPT-02 */
 export function topUpsCsv(days: TopUpReport['byDay']): string {
   return toCsv([
     ['date', 'sepay_credits', 'cash_credits', 'total_credits'],

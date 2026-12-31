@@ -12,7 +12,7 @@ import {
   topUpsCsv,
 } from './reports.service';
 
-/** BE-3 — admin reports and dashboard (FR-RPT-01…05). */
+/** BE-3 — UC-17: admin reports and dashboard. */
 export const reportsRouter = Router();
 const tag = 'admin: reports';
 
@@ -42,6 +42,7 @@ async function reconciliationResponse(query: z.infer<typeof reportQuery>) {
   return query.format === 'csv' ? new CsvResponse(reconciliationCsv(report)) : report;
 }
 
+/** FR-RPT-01 */
 route(reportsRouter, {
   method: 'get',
   path: '/admin/reports/sales',
@@ -53,6 +54,7 @@ route(reportsRouter, {
   handler: (req) => salesResponse(parsedQuery(req, reportQuery)),
 });
 
+/** FR-RPT-02 */
 route(reportsRouter, {
   method: 'get',
   path: '/admin/reports/topups',
@@ -64,6 +66,7 @@ route(reportsRouter, {
   handler: (req) => topUpsResponse(parsedQuery(req, reportQuery)),
 });
 
+/** FR-RPT-03 */
 route(reportsRouter, {
   method: 'get',
   path: '/admin/reports/balances',
@@ -75,6 +78,7 @@ route(reportsRouter, {
   handler: (req) => balancesResponse(parsedQuery(req, balancesQuery)),
 });
 
+/** FR-RPT-04 */
 route(reportsRouter, {
   method: 'get',
   path: '/admin/reports/reconciliation',
@@ -86,7 +90,7 @@ route(reportsRouter, {
   handler: (req) => reconciliationResponse(parsedQuery(req, reportQuery)),
 });
 
-/** Today's sales, today's top-ups, unmatched payments waiting, outstanding balance. */
+/** FR-RPT-05: today's sales, today's top-ups, unmatched payments waiting, outstanding balance. */
 route(reportsRouter, {
   method: 'get',
   path: '/admin/reports/dashboard',
