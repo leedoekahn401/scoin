@@ -20,6 +20,10 @@ lives in [`apps/api/src/modules/examples`](../../apps/api/src/modules/examples) 
 
 1. **MUST** declare every endpoint with `route()`. Never call `router.get/post(...)` directly: you would
    skip the rate limit, authentication, validation and the OpenAPI document.
+   Start the comment above it, and the one above the service function that does the work, with the full
+   ids of the requirements they carry out: `/** FR-POS-07, BR-10: … */`, no ranges. `pnpm trace:ac`
+   builds [Requirement → route → function](../traceability.md#requirement--route--function) from them;
+   an id later in a comment is only a mention.
 2. **MUST** give `roles` from `PERMISSIONS` in `@schoolcoin/types` on every non-public route. Never
    write a role list inline.
 3. **MUST** validate input with zod through `body` / `query`. Import `z` from `common/zod`, never from

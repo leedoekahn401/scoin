@@ -18,7 +18,7 @@ Find the relevant rule or use case in [SRS v1.5](srs/schoolcoin-srs-v1.5.md). Co
 - **Bug fix** — Identify the violated rule and reproduce the failure. Use the same check before and after the fix.
 - **Refactor** — Capture current inputs, outputs, and side effects before editing. Use existing tests or add a characterization test where coverage is missing. Keep business rule changes separate.
 
-**Trace the impact** — When an FR, NFR, or BR changes, search the whole repository for its ID (`git grep -n "BR-08"`). Open every story that names it, then search for those stories' AC IDs to find the tests. Check the code behind them too, since code does not always name the ID. List what must change and what stays the same. `pnpm trace:ac` reads only the requirement IDs from the SRS, not their text, so it cannot report a story left out of date.
+**Trace the impact** — When an FR, NFR, or BR changes, search the whole repository for its ID (`git grep -n "BR-08"`). Open every story that names it, then search for those stories' AC IDs to find the tests. Check the code behind them too: [Requirement → route → function](traceability.md#requirement--route--function) lists it for each FR, but code does not always name an NFR or BR. List what must change and what stays the same. `pnpm trace:ac` reads only the requirement IDs from the SRS, not their text, so it cannot report a story left out of date.
 
 **Challenge the spec** — Before implementation, look for counterexamples, conflicts between business rules, and undefined outcomes when workflows interact.
 
@@ -63,7 +63,7 @@ Make the smallest change that satisfies the criterion. Rerun the same check and 
 
 Improve the structure where useful, rerunning the same checks after each change. Repeat steps 5–7 for the next behavior. After the last cycle, verify the complete change.
 
-1. When criteria or test links change, run `pnpm trace:ac` and commit the updated [traceability page](traceability.md). CI rejects an AC with neither a test nor a reason. Inspect the assertions because a linked test name alone cannot prove an AC.
+1. When criteria, test links, routes or the requirement IDs in code comments change, run `pnpm trace:ac` and commit the updated [traceability page](traceability.md). CI rejects an AC with neither a test nor a reason. Inspect the assertions because a linked test name alone cannot prove an AC.
 2. Run affected regression tests and required repository checks. For frontend changes, run `pnpm lint:design`, `pnpm lint`, and `pnpm typecheck`. For backend changes, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e`.
 3. Review the diff in both directions. Map each behavior change to an AC and each AC to evidence on the current revision.
 4. If a check fails, identify the cause, fix it within scope, and rerun affected checks. Change an expected result only when the governing rule supports it. Revisit dependent criteria when that rule changes.
