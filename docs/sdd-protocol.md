@@ -12,20 +12,20 @@ Keep the working notes in the current task unless the change calls for a persist
 
 ## 2. Establish expected behavior before editing
 
-Find the relevant rule or use case in [SRS v1.6](srs/schoolcoin-srs-v1.6.md). Consult [user stories](user-stories.md) for scenarios and [ADRs](adr/) for technical decisions. Inspect the affected entry point, contracts, implementation, and tests. Keep observed behavior distinct from required behavior.
+Find the relevant rule or use case in [SRS v1.7](srs/schoolcoin-srs-v1.7.md). Consult [user stories](user-stories.md) for scenarios and [ADRs](adr/) for technical decisions. Inspect the affected entry point, contracts, implementation, and tests. Keep observed behavior distinct from required behavior.
 
 - **New or changed behavior** — State who needs the change, why, and which outcomes differ from the current spec. Once the change is agreed, update in this order: SRS → user story → acceptance criteria → tests → code.
 - **Bug fix** — Identify the violated rule and reproduce the failure. Use the same check before and after the fix.
 - **Refactor** — Capture current inputs, outputs, and side effects before editing. Use existing tests or add a characterization test where coverage is missing. Keep business rule changes separate.
 
-**Trace the impact** — When an FR, NFR, or BR changes, search the whole repository for its ID (`git grep -n "BR-08"`). Open every story that names it, then search for those stories' AC IDs to find the tests. Check the code behind them too: [Requirement → route → function](traceability.md#requirement--route--function) lists it for each FR, but code does not always name an NFR or BR. List what must change and what stays the same. `pnpm trace:ac` reads only the requirement IDs from the SRS, not their text, so it cannot report a story left out of date.
+**Trace the impact** — When an FR, NFR, or BR changes, search the whole repository for its ID (`git grep -n "BR-08"`). Open every story that names it, then search for those stories' AC IDs to find the tests. Check the code behind them too: [Requirement → route → function](traceability.md#requirement--route--function) lists it for each FR, but code does not always name an NFR or BR. List what must change and what stays the same. `pnpm trace:ac` reads only the requirement IDs from the SRS, not their text, so it cannot report a story left out of date; `pnpm spec:diff` does (below).
 
 **Answer every SRS change (mandatory)** — Whenever the SRS changes, even if only its wording:
 
-1. Put the change in a new version file ([how](srs/README.md)), then run `pnpm spec:diff`. It lists each requirement, use case and section whose text differs from the version before, with the criteria, tests and files that name it. To compare other versions, run `pnpm spec:diff 1.4 1.5`.
+1. Put the change in a new version file ([how](srs/README.md)), then run `pnpm spec:diff --write`. It saves a list in `docs/srs/changes/`, with each requirement, use case and section whose text differs from the version before, and the criteria, tests and files that name it. To compare other versions, run `pnpm spec:diff 1.4 1.5`.
 2. For each entry, compare the new text with the story, the criteria, the tests and the code. The file list is a start, not the full impact: also search for the old value (such as `30`), its constant, seed and mock data, and settings already stored in a database.
 3. Check that a test fails if the code still follows the old text. A test that sets the value itself, such as one that saves an expiry of 30 minutes before checking it, does not.
-4. Replace each `Result` with `changed: <files, AC, test>` or `no change needed: <reason>`, and tick it. Paste the list into the pull request. Do not mark the work complete while an entry has no result.
+4. Replace each `Result` with `changed: <files, AC, test>` or `no change needed: <reason>`, and tick it. Commit the list. CI (`pnpm spec:diff --check`) fails while an entry has no result, and again when its text changes after the result was given.
 
 When the text only records what the code already does, `no change needed` must name the test or code that shows it.
 
@@ -73,12 +73,19 @@ Make the smallest change that satisfies the criterion. Rerun the same check and 
 Improve the structure where useful, rerunning the same checks after each change. Repeat steps 5–7 for the next behavior. After the last cycle, verify the complete change.
 
 1. When criteria, use cases of a story, test links, routes or the requirement IDs in code comments change, run `pnpm trace:ac` and commit the updated [traceability page](traceability.md). CI rejects an AC with neither a test nor a reason. Inspect the assertions because a linked test name alone cannot prove an AC.
-2. If the SRS changed, run `pnpm spec:diff` again and confirm that every entry has a result ([step 2](#2-establish-expected-behavior-before-editing)).
+2. If the SRS changed, run `pnpm spec:diff --check` ([step 2](#2-establish-expected-behavior-before-editing)).
 3. Run affected regression tests and required repository checks. For frontend changes, run `pnpm lint:design`, `pnpm lint`, and `pnpm typecheck`. For backend changes, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e`.
 4. Review the diff in both directions. Map each behavior change to an AC and each AC to evidence on the current revision.
 5. If a check fails, identify the cause, fix it within scope, and rerun affected checks. Change an expected result only when the governing rule supports it. Revisit dependent criteria when that rule changes.
 
 **Independent review** — For changes affecting money, permissions, or data integrity, a person or agent other than the implementer must review the diff and test evidence against the ACs. Record the outcome and resolve blocking findings before marking the work complete.
+
+**Blind review of the links (mandatory)** — When a use case, a story or their links change, an agent that has not seen the links makes them again. CI cannot do this: the answer can differ from run to run.
+
+1. Run `pnpm -s trace:ac --blind > <file outside the repository>`. The file has the task, the use cases, the requirements and the stories, without the links.
+2. Give a new agent only that file, and tell it to read nothing else in the repository. Prefer a new session: a subagent can be shown parts of this conversation, so ask it what else it saw. It saves its answer in the format the file asks for.
+3. Run `pnpm trace:ac --compare <answer>`. For each difference, find the sentence in the SRS that decides, then correct our link or keep it with that sentence as the reason. Never change a link only to make the two agree. Compare the same answer again after the corrections: what is left must be the differences you gave a reason for.
+4. If the SRS does not decide, ask a person. Put the differences and their reasons in the pull request.
 
 When handing off work, include the spec reference, assigned ACs, permitted scope, decisions, evidence, and open questions. The coordinating agent verifies behavior across component boundaries.
 
@@ -96,7 +103,7 @@ Report the number of passing criteria, required check results, and remaining ris
 
 ## Example: a lost POS charge response
 
-For [UC-08, flow 6b](srs/schoolcoin-srs-v1.6.md#uc-08-charge-an-order-at-the-pos) and NFR-REL-02, start with 100 credits. Commit a 30-credit charge with key K, drop the response, then retry the same purchase.
+For [UC-08, flow 6b](srs/schoolcoin-srs-v1.7.md#uc-08-charge-an-order-at-the-pos) and NFR-REL-02, start with 100 credits. Commit a 30-credit charge with key K, drop the response, then retry the same purchase.
 
 - **US-POS-04-AC7** — Capture both requests from the [POS](<../apps/pos/src/app/(app)/page.tsx>). Verify both carry K.
 - **US-POS-04-AC6** — Verify same-key requests return one order ID and leave 70 credits, including concurrent retries.

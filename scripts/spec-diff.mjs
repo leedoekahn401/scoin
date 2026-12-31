@@ -2,18 +2,25 @@
 // change, as a checklist for the pull request (rules: step 2 of docs/sdd-protocol.md).
 //   pnpm spec:diff            the newest version against the one before it
 //   pnpm spec:diff 1.4 1.5    any two versions
+//   pnpm spec:diff --write    save the list of the newest version in docs/srs/changes, to answer there. It
+//                             keeps the results of entries whose text is still the same
+//   pnpm spec:diff --check    fail if an entry of the newest version has no result for its text (CI)
 // A requirement or use case is reported under its id, any other text under its heading. The criteria come
 // from docs/traceability.md, the files from a search for the id: a file that does not name it is not listed.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { format, resolveConfig } from 'prettier';
 
 const versions = readdirSync('docs/srs')
   .flatMap((file) => file.match(/^schoolcoin-srs-v([\d.]+)\.md$/)?.[1] ?? [])
   .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 const args = process.argv.slice(2);
+const mode = ['--write', '--check'].includes(args[0]) && args.length === 1 ? args.pop() : undefined;
 const [from, to] = args.length > 0 ? args : versions.slice(-2);
 if (args.length > 2 || !versions.includes(from) || !versions.includes(to)) {
-  console.error(`Usage: pnpm spec:diff [<old> <new>], from: ${versions.join(', ')}`);
+  console.error(
+    `Usage: pnpm spec:diff [--write | --check | <old> <new>], from: ${versions.join(', ')}`,
+  );
   process.exit(1);
 }
 
@@ -35,7 +42,7 @@ function unitsOf(version) {
 const traceability = readFileSync('docs/traceability.md', 'utf8');
 /** The criteria with their tests, or the stories of a use case, without the link targets. */
 function tracedTo(id) {
-  const row = traceability.match(new RegExp(String.raw`^\| ${id}\b[^|]*\|(.+)\|$`, 'm'))?.[1];
+  const row = traceability.match(new RegExp(String.raw`^\| ${id}\b[^|]*\|([^|]+)\|`, 'm'))?.[1];
   return row
     ?.trim()
     .replace(/\]\([^)]*\)/g, ']')
@@ -85,8 +92,52 @@ for (const key of new Set([...after.keys(), ...before.keys()])) {
   );
 }
 
-console.log(
+const page =
   changes.length > 0
     ? `## SRS ${from} → ${to}: ${changes.length} to answer\n\n${changes.join('\n\n')}`
-    : `No change between SRS ${from} and ${to}.`,
-);
+    : `No change between SRS ${from} and ${to}.`;
+if (!mode) {
+  // process.exit() alone drops what a slow reader has not taken from the pipe yet.
+  await new Promise((done) => process.stdout.write(`${page}\n`, done));
+  process.exit();
+}
+
+const ANSWERS = `docs/srs/changes/v${to}.md`;
+const RESULT = /^- \[[ x]\] Result:.*$/m;
+/** The title and diff of an entry. Prettier picks the length of the fence. */
+const textOf = (entry) => entry.match(/^### .+\n+(`{3,})diff\n[^]*?\n\1\n/)?.[0];
+/** Title and diff of each entry → its result line. A result counts only for the text it was given for. */
+const resultsIn = (text) =>
+  new Map(
+    text
+      .split(/^(?=### )/m)
+      .slice(1)
+      .map((entry) => [textOf(entry), entry.match(RESULT)?.[0]]),
+  );
+const saved = resultsIn(existsSync(ANSWERS) ? readFileSync(ANSWERS, 'utf8') : '');
+const pretty = async (text) =>
+  format(text, { ...(await resolveConfig(ANSWERS)), parser: 'markdown' });
+const expected = resultsIn(await pretty(page));
+
+if (mode === '--write') {
+  const entries = (await pretty(page)).split(/^(?=### )/m).map((entry) => {
+    const result = saved.get(textOf(entry));
+    return result ? entry.replace(RESULT, () => result) : entry;
+  });
+  mkdirSync('docs/srs/changes', { recursive: true });
+  writeFileSync(ANSWERS, entries.join(''));
+} else {
+  const open = [...expected.keys()].filter(
+    (key) => !/^- \[x\] Result: (changed|no change needed): \S/.test(saved.get(key) ?? ''),
+  );
+  for (const key of open)
+    console.error(`${ANSWERS}: ${key.split('\n')[0].slice(4)} has no result for its current text`);
+  if (open.length > 0) {
+    console.error('Run pnpm spec:diff --write and answer them: step 2 of docs/sdd-protocol.md');
+    process.exitCode = 1;
+  } else {
+    console.log(
+      `${expected.size} of ${expected.size} changes from SRS ${from} to ${to} have a result`,
+    );
+  }
+}

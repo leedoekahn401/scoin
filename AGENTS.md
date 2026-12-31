@@ -31,4 +31,4 @@ Money is stored in integer credits; "today" is the Asia/Ho_Chi_Minh day. Shared 
 
 ## Requirements
 
-The spec is [`docs/srs/schoolcoin-srs-v1.6.md`](docs/srs/schoolcoin-srs-v1.6.md) (Part A requirements, Part B technical design).
+The spec is [`docs/srs/schoolcoin-srs-v1.7.md`](docs/srs/schoolcoin-srs-v1.7.md) (Part A requirements, Part B technical design).

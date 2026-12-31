@@ -15,7 +15,8 @@ Include regression results and remaining gaps. For docs-only changes, give the d
 ## Checklist
 
 - [ ] Tests added or updated (unit and/or e2e), named with the criterion they check
-- [ ] SRS changed? `pnpm spec:diff` output pasted above, every entry with a result
+- [ ] SRS changed? `pnpm spec:diff --write` run, every entry in `docs/srs/changes/` answered
+- [ ] Use case, story or their links changed? Blind review done, its differences and reasons above
 - [ ] Schema changed? One new migration in this PR, no edits to applied ones
 - [ ] API changed? `pnpm api:generate` run and the regenerated client committed
 - [ ] Money stays in integer credits; "today" uses `vn-day.ts`
