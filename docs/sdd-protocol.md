@@ -20,6 +20,15 @@ Find the relevant rule or use case in [SRS v1.5](srs/schoolcoin-srs-v1.5.md). Co
 
 **Trace the impact** — When an FR, NFR, or BR changes, search the whole repository for its ID (`git grep -n "BR-08"`). Open every story that names it, then search for those stories' AC IDs to find the tests. Check the code behind them too: [Requirement → route → function](traceability.md#requirement--route--function) lists it for each FR, but code does not always name an NFR or BR. List what must change and what stays the same. `pnpm trace:ac` reads only the requirement IDs from the SRS, not their text, so it cannot report a story left out of date.
 
+**Answer every SRS change (mandatory)** — Whenever the SRS changes, even if only its wording:
+
+1. Put the change in a new version file ([how](srs/README.md)), then run `pnpm spec:diff`. It lists each requirement, use case and section whose text differs from the version before, with the criteria, tests and files that name it. To compare other versions, run `pnpm spec:diff 1.4 1.5`.
+2. For each entry, compare the new text with the story, the criteria, the tests and the code. The file list is a start, not the full impact: also search for the old value (such as `30`), its constant, seed and mock data, and settings already stored in a database.
+3. Check that a test fails if the code still follows the old text. A test that sets the value itself, such as one that saves an expiry of 30 minutes before checking it, does not.
+4. Replace each `Result` with `changed: <files, AC, test>` or `no change needed: <reason>`, and tick it. Paste the list into the pull request. Do not mark the work complete while an entry has no result.
+
+When the text only records what the code already does, `no change needed` must name the test or code that shows it.
+
 **Challenge the spec** — Before implementation, look for counterexamples, conflicts between business rules, and undefined outcomes when workflows interact.
 
 If a missing or conflicting rule changes the expected outcome, present one concrete input and the competing outcomes. Ask for the decision and pause only the dependent work. Resolve reversible technical choices using repository conventions.
@@ -64,9 +73,10 @@ Make the smallest change that satisfies the criterion. Rerun the same check and 
 Improve the structure where useful, rerunning the same checks after each change. Repeat steps 5–7 for the next behavior. After the last cycle, verify the complete change.
 
 1. When criteria, use cases of a story, test links, routes or the requirement IDs in code comments change, run `pnpm trace:ac` and commit the updated [traceability page](traceability.md). CI rejects an AC with neither a test nor a reason. Inspect the assertions because a linked test name alone cannot prove an AC.
-2. Run affected regression tests and required repository checks. For frontend changes, run `pnpm lint:design`, `pnpm lint`, and `pnpm typecheck`. For backend changes, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e`.
-3. Review the diff in both directions. Map each behavior change to an AC and each AC to evidence on the current revision.
-4. If a check fails, identify the cause, fix it within scope, and rerun affected checks. Change an expected result only when the governing rule supports it. Revisit dependent criteria when that rule changes.
+2. If the SRS changed, run `pnpm spec:diff` again and confirm that every entry has a result ([step 2](#2-establish-expected-behavior-before-editing)).
+3. Run affected regression tests and required repository checks. For frontend changes, run `pnpm lint:design`, `pnpm lint`, and `pnpm typecheck`. For backend changes, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e`.
+4. Review the diff in both directions. Map each behavior change to an AC and each AC to evidence on the current revision.
+5. If a check fails, identify the cause, fix it within scope, and rerun affected checks. Change an expected result only when the governing rule supports it. Revisit dependent criteria when that rule changes.
 
 **Independent review** — For changes affecting money, permissions, or data integrity, a person or agent other than the implementer must review the diff and test evidence against the ACs. Record the outcome and resolve blocking findings before marking the work complete.
 
