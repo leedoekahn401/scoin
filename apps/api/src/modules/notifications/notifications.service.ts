@@ -142,11 +142,19 @@ export class NotificationsService {
     );
   }
 
+  /** FR-NOT-02: for a balance raised by a top-up or a void. Never alerts: only a purchase may. */
+  async rearmLowBalance(studentId: string, balance: number): Promise<void> {
+    await this.prisma.student.updateMany({
+      where: { id: studentId, lowBalanceThreshold: { lte: balance } },
+      data: { lowBalanceAlerted: false },
+    });
+  }
+
   /**
    * FR-NOT-02, FR-NOT-03, FR-NOT-04: alert linked parents once (in-app + email) when the balance
    * drops below the student's threshold, and re-arm once it returns to or above the threshold.
    */
-  async checkLowBalance(studentId: string, balance: number): Promise<void> {
+  async checkLowBalance(studentId: string, balance: number, balanceBefore: number): Promise<void> {
     const student = await this.prisma.student.findUnique({
       where: { id: studentId },
       select: {
@@ -164,6 +172,8 @@ export class NotificationsService {
     if (!student || student.lowBalanceThreshold === null) return;
     const below = balance < student.lowBalanceThreshold;
     if (below === student.lowBalanceAlerted) return;
+    // Already below before this purchase, so it did not cross the threshold.
+    if (below && balanceBefore < student.lowBalanceThreshold) return;
 
     // Atomic conditional update so concurrent calls send at most one alert.
     const { count } = await this.prisma.student.updateMany({
@@ -204,7 +214,7 @@ export class NotificationsService {
   /** FR-NOT-03, FR-NOT-04: notify linked parents (in-app + email) when a top-up is credited. */
   async topUpPaid(input: TopUpPaidAlertInput): Promise<void> {
     if (input.balanceAfter !== undefined) {
-      await this.checkLowBalance(input.studentId, input.balanceAfter);
+      await this.rearmLowBalance(input.studentId, input.balanceAfter);
     }
 
     const student = await this.prisma.student.findUnique({
