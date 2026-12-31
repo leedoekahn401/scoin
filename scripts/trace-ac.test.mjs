@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -25,6 +25,8 @@ function run(args, file, from, to) {
     }
     const script = resolve('scripts/trace-ac.mjs');
     const { stdout, stderr } = spawnSync('node', [script, ...args], { cwd: dir, encoding: 'utf8' });
+    // The page never matches here, so this last error shows that the script got to the end.
+    if (args.includes('--check')) assert.match(stderr, /is out of date/);
     return { stdout, useCaseErrors: stderr.split('\n').filter((line) => /UC|use case/.test(line)) };
   } finally {
     rmSync(dir, { recursive: true });
@@ -79,4 +81,15 @@ test('--blind shows the use cases and stories without the links, --compare repor
   } finally {
     rmSync(dir, { recursive: true });
   }
+});
+
+test('loses no output when the reader is slow', async () => {
+  const child = spawn('node', ['scripts/trace-ac.mjs', '--blind']);
+  let output = '';
+  child.stdout.on('data', (data) => (output += data));
+  const closed = new Promise((done) => child.on('close', done));
+  // Blocks this process, so nothing is read until the script has filled the pipe.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+  assert.equal(await closed, 0);
+  assert.match(output, /US-SYS-03-AC6/);
 });

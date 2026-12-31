@@ -190,6 +190,12 @@ for (const requirement of criteriaOf.keys()) {
 
 // ---- the links again, by a reviewer who has not seen them (step 7 of docs/sdd-protocol.md)
 
+/** process.exit() alone drops what a slow reader, such as CI, has not taken from the pipe yet. */
+async function printAndExit(text, code = 0) {
+  await new Promise((done) => process.stdout.write(`${text}\n`, done));
+  process.exit(code);
+}
+
 const [mode, answerFile] = process.argv.slice(2);
 if (mode === '--blind') {
   const part = (from, to) => srs.slice(srs.indexOf(`\n${from}`), srs.indexOf(`\n${to}`));
@@ -207,7 +213,7 @@ if (mode === '--blind') {
         .replace(/^---$/m, '')
         .trim(),
     );
-  console.log(`# Your task
+  await printAndExit(`# Your task
 
 Link these use cases, requirements and stories from their text alone. Read no other file: the links we
 already have must not influence you. Answer in a text file with one line per story and one per use case:
@@ -231,7 +237,6 @@ ${part('## 4.', '## 6.')}
 # Stories
 
 ${cards.join('\n\n')}`);
-  process.exit();
 }
 if (mode === '--compare') {
   const answers = new Map(
@@ -257,9 +262,8 @@ if (mode === '--compare') {
       ? []
       : `${id}: we say ${show(links)}; the reviewer says ${theirs}`;
   });
-  for (const difference of differences) console.log(difference);
-  console.log(`${ours.length - differences.length} of ${ours.length} the same`);
-  process.exit(differences.length > 0 ? 1 : 0);
+  const same = `${ours.length - differences.length} of ${ours.length} the same`;
+  await printAndExit([...differences, same].join('\n'), differences.length > 0 ? 1 : 0);
 }
 
 // ---- requirement → route → function, from the comments in the code
@@ -443,6 +447,9 @@ if (process.argv.includes('--check')) {
 } else {
   writeFileSync(PAGE, formatted);
 }
-for (const error of errors) console.error(error);
-if (errors.length > 0) process.exit(1);
-console.log(`${known.length - missing.length} of ${known.length} criteria have a test`);
+if (errors.length > 0) {
+  console.error(errors.join('\n'));
+  process.exitCode = 1;
+} else {
+  console.log(`${known.length - missing.length} of ${known.length} criteria have a test`);
+}

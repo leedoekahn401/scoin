@@ -97,7 +97,8 @@ const page =
     ? `## SRS ${from} → ${to}: ${changes.length} to answer\n\n${changes.join('\n\n')}`
     : `No change between SRS ${from} and ${to}.`;
 if (!mode) {
-  console.log(page);
+  // process.exit() alone drops what a slow reader has not taken from the pipe yet.
+  await new Promise((done) => process.stdout.write(`${page}\n`, done));
   process.exit();
 }
 
@@ -133,9 +134,10 @@ if (mode === '--write') {
     console.error(`${ANSWERS}: ${key.split('\n')[0].slice(4)} has no result for its current text`);
   if (open.length > 0) {
     console.error('Run pnpm spec:diff --write and answer them: step 2 of docs/sdd-protocol.md');
-    process.exit(1);
+    process.exitCode = 1;
+  } else {
+    console.log(
+      `${expected.size} of ${expected.size} changes from SRS ${from} to ${to} have a result`,
+    );
   }
-  console.log(
-    `${expected.size} of ${expected.size} changes from SRS ${from} to ${to} have a result`,
-  );
 }
