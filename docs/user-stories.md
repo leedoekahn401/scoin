@@ -1,6 +1,6 @@
 # User stories
 
-The requirements of [SRS v1.5](srs/schoolcoin-srs-v1.5.md) rewritten as user stories, one epic per
+The requirements of [SRS v1.6](srs/schoolcoin-srs-v1.6.md) rewritten as user stories, one epic per
 actor. Each story names the requirements it covers (FR, BR, UC), its priority (**M** must, **S**
 should, **C** could), its sprint from the [backlog](backlog.md) and where it shows up.
 
@@ -243,7 +243,7 @@ stay in control of what they get.
 
 **As a** parent, **I want** one list of everything that happened, with an unread count, **so that** I don't miss anything.
 
-`M` · Sprint 2 · FR-NOT-01, FR-NOT-03 · no UC (the SRS has no use case for notifications yet) · Parent `/notifications`
+`M` · Sprint 2 · FR-NOT-01, FR-NOT-03 · UC-26 · Parent `/notifications`
 
 - **US-PAR-09-AC1** Given a top-up is paid, the balance gets low, my child sends a request or the card is locked, when it happens, then each linked parent gets one notification in the app and one email. [FR-NOT-03]
 - **US-PAR-09-AC2** Given I have notifications, when I open the list, then they are newest first with the number of unread ones. [FR-NOT-01]
@@ -255,7 +255,7 @@ stay in control of what they get.
 
 **As a** parent, **I want** to turn off email for some notification types, **so that** my inbox stays quiet.
 
-`C` · Sprint 3 · FR-NOT-04 · no UC (the SRS has no use case for notifications yet) · Parent `/account`
+`C` · Sprint 3 · FR-NOT-04 · UC-26 · Parent `/account`
 
 - **US-PAR-10-AC1** Given I turned email off for one type, when that event happens, then I get no email for it but still the notification in the app; the other parent still gets theirs.
 - **US-PAR-10-AC2** Given the four types, when I switch one, then only that one changes and the choice is kept after a reload.
@@ -504,7 +504,7 @@ leaving student gets their money back.
 
 **As an** accountant, **I want** to post an adjustment with a reason, **so that** I can correct an error after the same-day void window.
 
-`M` · Sprint 3 · FR-RFD-02, FR-WAL-04, BR-10, FR-WAL-03, BR-02 · no UC (the SRS has no use case for adjustments yet) · Admin `/money/refunds`
+`M` · Sprint 3 · FR-RFD-02, FR-WAL-04, BR-10, FR-WAL-03, BR-02 · UC-25 · Admin `/money/refunds`
 
 - **US-ACC-05-AC1** Given a student, when I post a positive or negative amount with a reason, then a new adjustment entry changes the balance by that amount and is listed with my name. [FR-RFD-02, FR-WAL-04, BR-10]
 - **US-ACC-05-AC2** Given a negative amount larger than the balance, when I submit, then it is refused and the balance does not change. [FR-WAL-03, BR-02]
@@ -599,7 +599,7 @@ dashboard, **so that** the books match the bank.
 
 **As a** council admin, **I want** to register and revoke kiosk devices, **so that** only school kiosks can sign students in.
 
-`S` · Sprint 2 · FR-ADM-06 · no UC (the SRS has no use case for kiosk devices yet) · Admin `/settings/kiosks`
+`S` · Sprint 2 · FR-ADM-06 · UC-27 · Admin `/settings/kiosks`
 
 - **US-ADM-07-AC1** Given a new kiosk, when I register it, then its key is shown once, and only a hash of it is stored; the key is not in the audit log.
 - **US-ADM-07-AC2** Given a registered kiosk, when I revoke it, then it is refused from the next call and its open student sessions end.
@@ -735,7 +735,7 @@ BR-02 and BR-04 to BR-14 are covered by the stories that name them.
 
 ## Traceability
 
-Every functional requirement in SRS v1.5 §4 and the story that covers it.
+Every functional requirement in SRS v1.6 §4 and the story that covers it.
 
 | Area | Requirement → story                                                                                                                                                     |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
