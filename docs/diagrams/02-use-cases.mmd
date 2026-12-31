@@ -31,13 +31,16 @@ flowchart LR
     UC22([UC-22 View audit log])
     UC23([UC-23 Receive transfer notification])
     UC24([UC-24 Expire stale top-ups and requests])
+    UC25([UC-25 Record adjustment])
+    UC26([UC-26 Read notifications and choose emails])
+    UC27([UC-27 Manage kiosk devices])
   end
-  Parent --- UC02 & UC03 & UC04 & UC05 & UC06 & UC07
+  Parent --- UC02 & UC03 & UC04 & UC05 & UC06 & UC07 & UC26
   Student --- UC10 & UC11
   Cashier --- UC02 & UC08 & UC09
   Manager --- UC02 & UC08 & UC09 & UC12 & UC13 & UC17
-  Accountant --- UC02 & UC14 & UC15 & UC16 & UC17
-  Admin --- UC02 & UC07 & UC17 & UC18 & UC19 & UC20 & UC21 & UC22
+  Accountant --- UC02 & UC14 & UC15 & UC16 & UC17 & UC25
+  Admin --- UC02 & UC07 & UC17 & UC18 & UC19 & UC20 & UC21 & UC22 & UC27
   SePay --- UC04 & UC23
   Scheduler --- UC24
   UC04 -. "«extend»" .-> UC06

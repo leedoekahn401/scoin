@@ -39,6 +39,9 @@ rectangle SchoolCoin {
   usecase "UC-22 View audit log" as UC22
   usecase "UC-23 Receive transfer\nnotification" as UC23
   usecase "UC-24 Expire stale top-ups\nand requests" as UC24
+  usecase "UC-25 Record adjustment" as UC25
+  usecase "UC-26 Read notifications\nand choose emails" as UC26
+  usecase "UC-27 Manage kiosk devices" as UC27
 }
 
 Student -- UC10
@@ -49,6 +52,7 @@ Parent -- UC04
 Parent -- UC05
 Parent -- UC06
 Parent -- UC07
+Parent -- UC26
 Cashier -- UC02
 Cashier -- UC08
 Cashier -- UC09
@@ -66,6 +70,7 @@ UC14 -- Accountant
 UC15 -- Accountant
 UC16 -- Accountant
 UC17 -- Accountant
+UC25 -- Accountant
 UC02 -- Admin
 UC07 -- Admin
 UC17 -- Admin
@@ -74,6 +79,7 @@ UC19 -- Admin
 UC20 -- Admin
 UC21 -- Admin
 UC22 -- Admin
+UC27 -- Admin
 UC24 -- Scheduler
 
 ' Leading spaces keep the label off the arrow.
