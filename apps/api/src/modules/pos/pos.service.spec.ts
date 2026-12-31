@@ -187,7 +187,7 @@ describe('PosService.charge', () => {
     checkLowBalance.mockRejectedValue(new Error('SMTP down'));
 
     await expect(charge()).resolves.toMatchObject({ balanceAfter: 5 });
-    expect(checkLowBalance).toHaveBeenCalledWith('student-1', 5);
+    expect(checkLowBalance).toHaveBeenCalledWith('student-1', 5, 15);
     expect(log).toHaveBeenCalled();
   });
 });

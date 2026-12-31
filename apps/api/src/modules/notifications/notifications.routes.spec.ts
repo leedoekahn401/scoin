@@ -149,7 +149,7 @@ describe('Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
         .mockResolvedValue({ count: 2 });
       const mailSpy = jest.spyOn(mailService, 'send').mockResolvedValue();
 
-      await notificationsService.checkLowBalance(studentId, 15);
+      await notificationsService.checkLowBalance(studentId, 15, 25);
 
       expect(inAppSpy).toHaveBeenCalledTimes(1);
       expect(mailSpy).toHaveBeenCalledTimes(1);
@@ -169,7 +169,7 @@ describe('Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
         lowBalanceAlerted: true,
         parents: [{ parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } }],
       } as never);
-      await notificationsService.checkLowBalance(studentId, 10);
+      await notificationsService.checkLowBalance(studentId, 10, 15);
       expect(updateManySpy).not.toHaveBeenCalled();
       expect(inAppSpy).not.toHaveBeenCalled();
 
@@ -180,7 +180,7 @@ describe('Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
         lowBalanceAlerted: false,
         parents: [{ parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } }],
       } as never);
-      await notificationsService.checkLowBalance(studentId, 0);
+      await notificationsService.checkLowBalance(studentId, 0, 20);
       expect(updateManySpy).not.toHaveBeenCalled();
 
       // Concurrent race condition (updateMany count === 0) -> no duplicate alert.
@@ -191,7 +191,7 @@ describe('Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
         parents: [{ parentId, parent: { email: 'p1@schoolcoin.local', emailPrefs: null } }],
       } as never);
       updateManySpy.mockResolvedValueOnce({ count: 0 });
-      await notificationsService.checkLowBalance(studentId, 5);
+      await notificationsService.checkLowBalance(studentId, 5, 25);
       expect(inAppSpy).not.toHaveBeenCalled();
       expect(mailSpy).not.toHaveBeenCalled();
 
@@ -204,7 +204,7 @@ describe('Parent notifications and alerts (FR-NOT-01..04, FR-REQ-01)', () => {
       } as never);
       updateManySpy.mockResolvedValueOnce({ count: 1 });
 
-      await notificationsService.checkLowBalance(studentId, 20);
+      await notificationsService.checkLowBalance(studentId, 20, 25);
       expect(updateManySpy).toHaveBeenLastCalledWith({
         where: { id: studentId, lowBalanceThreshold: 20, lowBalanceAlerted: true },
         data: { lowBalanceAlerted: false },

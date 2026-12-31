@@ -480,6 +480,26 @@ describe('POS (UC-08, UC-09)', () => {
     expect(await alerts()).toBe(2);
   });
 
+  it.each(['a refund', 'an adjustment'])(
+    'sends no alert for a purchase when %s already took the balance below the threshold (US-PAR-07-AC2)',
+    async (cause) => {
+      const s = await newStudent({ balance: 50, lowBalance: 30 });
+      const alerts = await linkParent(s.studentId);
+      const { studentId } = s;
+      const buyWater = () => pos.charge(cashier.id, cart(s.cardCode, [[water, 1]]));
+
+      await (cause === 'a refund'
+        ? finance.refund(manager.id, { studentId, amountCredits: 30, method: 'CASH' })
+        : finance.adjust(manager.id, { studentId, amountCredits: -30, reason: 'x' })); // 20
+      await buyWater(); // 15, crosses nothing
+      expect(await alerts()).toBe(0);
+
+      await finance.adjust(manager.id, { studentId, amountCredits: 15, reason: 'x' }); // 30
+      await buyWater(); // 25, crosses
+      expect(await alerts()).toBe(1);
+    },
+  );
+
   // B11, NFR-REL-01: the wallet row lock serialises charges, so none sees a stale balance or spend.
   describe('20 parallel charges at one wallet', () => {
     it.each([

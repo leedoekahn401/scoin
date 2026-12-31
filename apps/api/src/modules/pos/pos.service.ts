@@ -176,7 +176,7 @@ export class PosService {
       throw err;
     }
 
-    await this.alertLowBalance(student.id, result.balanceAfter);
+    await this.alertLowBalance(student.id, result.balanceAfter, result.balanceAfter + total);
     return { ...result, order: toOrder(result.order) };
   }
 
@@ -300,10 +300,12 @@ export class PosService {
   }
 
   /** After commit: an alert failure must not turn a successful charge into an error. */
-  private async alertLowBalance(studentId: string, balance: number) {
-    await this.notifications.checkLowBalance(studentId, balance).catch((err: unknown) => {
-      console.error('Low-balance alert failed', err);
-    });
+  private async alertLowBalance(studentId: string, balance: number, balanceBefore: number) {
+    await this.notifications
+      .checkLowBalance(studentId, balance, balanceBefore)
+      .catch((err: unknown) => {
+        console.error('Low-balance alert failed', err);
+      });
   }
 }
 
