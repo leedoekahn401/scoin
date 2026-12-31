@@ -5,6 +5,7 @@ import { AppError } from '../src/common/errors/app-error';
 import type { AuthUser } from '../src/common/http/auth';
 import { hashSecret } from '../src/common/utils/hash';
 import { vnToday } from '../src/common/utils/vn-day';
+import { financeService as finance } from '../src/modules/finance/finance.service';
 import { kioskService as kiosk } from '../src/modules/kiosk/kiosk.service';
 import { posService as pos } from '../src/modules/pos/pos.service';
 import { walletService as wallets } from '../src/modules/wallet/wallet.service';
@@ -88,6 +89,20 @@ describe('POS (UC-08, UC-09)', () => {
 
   async function balance(studentId: string) {
     return (await prisma.wallet.findUniqueOrThrow({ where: { studentId } })).balanceCredits;
+  }
+
+  /** Links a new parent; the result counts the low-balance alerts they got. */
+  async function linkParent(studentId: string) {
+    const parent = await prisma.user.create({
+      data: {
+        role: Role.PARENT,
+        email: `p${randomUUID()}@x.vn`,
+        fullName: 'Phụ huynh',
+        passwordHash: 'x',
+      },
+    });
+    await prisma.parentStudent.create({ data: { parentId: parent.id, studentId } });
+    return () => prisma.notification.count({ where: { userId: parent.id, type: 'LOW_BALANCE' } });
   }
 
   async function rejects(promise: Promise<unknown>, code: string) {
@@ -405,17 +420,7 @@ describe('POS (UC-08, UC-09)', () => {
 
   it('alerts the parents once when the balance drops below the threshold, re-arms after (US-PAR-07-AC2, US-PAR-07-AC3, US-PAR-07-AC4)', async () => {
     const s = await newStudent({ balance: 60, lowBalance: 30 });
-    const parent = await prisma.user.create({
-      data: {
-        role: Role.PARENT,
-        email: `p${randomUUID()}@x.vn`,
-        fullName: 'Phụ huynh',
-        passwordHash: 'x',
-      },
-    });
-    await prisma.parentStudent.create({ data: { parentId: parent.id, studentId: s.studentId } });
-    const alerts = () =>
-      prisma.notification.count({ where: { userId: parent.id, type: 'LOW_BALANCE' } });
+    const alerts = await linkParent(s.studentId);
 
     const first = await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]])); // 30, not below
     expect(await alerts()).toBe(0);
@@ -425,6 +430,29 @@ describe('POS (UC-08, UC-09)', () => {
 
     await pos.void(cashier, first.order.id, 'x'); // 50, re-armed
     await pos.charge(cashier.id, cart(s.cardCode, [[rice, 1]])); // 20
+    expect(await alerts()).toBe(2);
+  });
+
+  it('re-arms the alert when an adjustment brings the balance back to the threshold, and sends none for the adjustment (US-PAR-07-AC4)', async () => {
+    const s = await newStudent({ balance: 50, lowBalance: 30 });
+    const alerts = await linkParent(s.studentId);
+    const adjust = (amountCredits: number) =>
+      finance.adjust(manager.id, { studentId: s.studentId, amountCredits, reason: 'x' });
+    const buyWater = (quantity: number) =>
+      pos.charge(cashier.id, cart(s.cardCode, [[water, quantity]]));
+
+    await buyWater(8); // 10
+    expect(await alerts()).toBe(1);
+    await adjust(19); // 29, still below: not re-armed
+    await buyWater(1); // 24
+    expect(await alerts()).toBe(1);
+
+    await adjust(6); // 30, re-armed
+    await buyWater(1); // 25
+    expect(await alerts()).toBe(2);
+
+    await adjust(5); // 30, re-armed
+    await adjust(-5); // 25, but not by a purchase
     expect(await alerts()).toBe(2);
   });
 

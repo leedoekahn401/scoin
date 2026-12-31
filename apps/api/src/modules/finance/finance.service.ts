@@ -101,7 +101,7 @@ export class FinanceService {
       'Student',
     );
     const refId = randomUUID();
-    const { transactionId } = await this.prisma.$transaction((tx) => {
+    const { transactionId } = await this.prisma.$transaction(async (tx) => {
       const movement = {
         studentId: dto.studentId,
         amountCredits: Math.abs(dto.amountCredits),
@@ -111,9 +111,16 @@ export class FinanceService {
         actorId,
         note: dto.reason,
       };
-      return dto.amountCredits > 0
-        ? this.wallets.credit(tx, movement)
-        : this.wallets.debit(tx, movement);
+      const moved =
+        dto.amountCredits > 0
+          ? await this.wallets.credit(tx, movement)
+          : await this.wallets.debit(tx, movement);
+      // FR-NOT-02: re-arm only. checkLowBalance() could also send an alert, and only a purchase may.
+      await tx.student.updateMany({
+        where: { id: dto.studentId, lowBalanceThreshold: { lte: moved.balanceAfter } },
+        data: { lowBalanceAlerted: false },
+      });
+      return moved;
     });
     return toAdjustment(
       await this.prisma.ledgerTransaction.findUniqueOrThrow({
