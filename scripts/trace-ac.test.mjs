@@ -12,11 +12,12 @@ const newest = readdirSync('docs/srs')
 const SRS = `docs/srs/${newest}`;
 const STORIES = 'docs/user-stories.md';
 
-/** Runs the script on a copy of docs/ with one text replaced. Without the tests, other errors show too. */
+/** Runs the script on a copy of docs/ and the API code with one text replaced. Without all tests, other errors show too. */
 function run(args, file, from, to) {
   const dir = mkdtempSync(join(tmpdir(), 'trace-ac-'));
   try {
-    cpSync('docs', join(dir, 'docs'), { recursive: true });
+    for (const folder of ['docs', 'apps/api/src'])
+      cpSync(folder, join(dir, folder), { recursive: true });
     spawnSync('git', ['init', '-q'], { cwd: dir });
     if (file) {
       const text = readFileSync(join(dir, file), 'utf8');
@@ -27,7 +28,12 @@ function run(args, file, from, to) {
     const { stdout, stderr } = spawnSync('node', [script, ...args], { cwd: dir, encoding: 'utf8' });
     // The page never matches here, so this last error shows that the script got to the end.
     if (args.includes('--check')) assert.match(stderr, /is out of date/);
-    return { stdout, useCaseErrors: stderr.split('\n').filter((line) => /UC|use case/.test(line)) };
+    const errors = (pattern) => stderr.split('\n').filter((line) => pattern.test(line));
+    return {
+      stdout,
+      useCaseErrors: errors(/UC|use case/),
+      routeErrors: errors(/names no requirement: start/),
+    };
   } finally {
     rmSync(dir, { recursive: true });
   }
@@ -60,6 +66,22 @@ test('refuses a requirement that a flow names and the list leaves out', () => {
 test('refuses an FR that belongs to no use case', () => {
   const errors = check(SRS, /(\| UC-17 .*?), FR-RPT-05/, '$1');
   assert.deepEqual(errors, ['FR-RPT-05 is in no use case, and no story with "no UC" checks it']);
+});
+
+test('refuses a route whose comment starts with no requirement, a BR alone is enough', () => {
+  const routeErrors = (...change) => run(['--check'], ...change).routeErrors;
+  const error = (file, route) =>
+    `${file}: ${route} names no requirement: start its comment with ids such as FR-POS-07, BR-10`;
+  const topups = 'apps/api/src/modules/topups/topups.routes.ts';
+  const requests = 'apps/api/src/modules/requests/requests.routes.ts';
+  assert.deepEqual(routeErrors(), []);
+  assert.deepEqual(routeErrors(topups, /BR-06: (top-ups flagged)/, '$1'), [
+    error(topups, 'GET /admin/topups/review'),
+  ]);
+  // An id later in the comment is only a mention.
+  assert.deepEqual(routeErrors(requests, /(?=FR-KIO-03, FR-REQ-01)/, 'Sends '), [
+    error(requests, 'POST /kiosk/requests'),
+  ]);
 });
 
 test('--blind shows the use cases and stories without the links, --compare reports each difference', () => {

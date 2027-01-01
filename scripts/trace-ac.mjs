@@ -8,13 +8,13 @@
 //   pnpm trace:ac --compare <answers>    list where the reviewer links them differently
 // Both fail on an id that docs/user-stories.md does not have or has twice, on a criterion that has
 // neither a test nor a reason in docs/user-stories.md, on a criterion that names no requirement or one
-// that is not in the SRS, on a requirement that no criterion checks, and on a comment that starts with
-// a requirement that is not in the SRS. The use case → story table comes from the line under each
-// story: both fail on a story that names neither a use case nor "no UC (reason)", on a use case that is
-// not in the SRS, and on one that has no story. The requirements that section 3.1 of the SRS lists per use
-// case check those links: each must be checked by a criterion of a story of that use case, each story must
-// check at least one of them, and the list must have what the flows in 3.3 name. An FR is in a use case, or
-// checked by a story with "no UC".
+// that is not in the SRS, on a requirement that no criterion checks, on a comment that starts with a
+// requirement that is not in the SRS, and on a route whose comment starts with none. The use case → story
+// table comes from the line under each story: both fail on a story that names neither a use case nor "no
+// UC (reason)", on a use case that is not in the SRS, and on one that has no story. The requirements that
+// section 3.1 of the SRS lists per use case check those links: each must be checked by a criterion of a
+// story of that use case, each story must check at least one of them, and the list must have what the
+// flows in 3.3 name. An FR is in a use case, or checked by a story with "no UC".
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
@@ -319,6 +319,14 @@ for (const file of code) {
     const route = `${method.toUpperCase()} ${path}`;
     routes.push({ file, route, serves: servedBy(comment), calls });
   }
+}
+/** The health check and the demo button of the mock payment provider carry out no requirement. */
+const ROUTES_WITHOUT_ID = ['GET /health', 'POST /dev/simulate-transfer'];
+for (const { file, route, serves } of routes) {
+  if (serves.length === 0 && !ROUTES_WITHOUT_ID.includes(route))
+    errors.push(
+      `${file}: ${route} names no requirement: start its comment with ids such as FR-POS-07, BR-10`,
+    );
 }
 for (const { file, serves } of [...routes, ...functions]) {
   for (const requirement of serves) {
