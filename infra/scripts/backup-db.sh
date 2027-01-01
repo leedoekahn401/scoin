@@ -9,6 +9,11 @@ KEEP_DAYS="${KEEP_DAYS:-14}"
 
 mkdir -p "$BACKUP_DIR"
 file="$BACKUP_DIR/schoolcoin-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
-pg_dump --no-owner --no-acl "$DATABASE_URL" | gzip > "$file"
+# Prisma's ?schema=public is not a PostgreSQL setting: pg_dump refuses a URL that has it.
+url=$(sed -E 's/([?&])schema=[^&]*(&|$)/\1/; s/[?&]$//' <<< "$DATABASE_URL")
+# Written under another name first, so a failed dump never looks like a backup.
+trap 'rm -f "$file.part"' EXIT
+pg_dump --no-owner --no-acl "$url" | gzip > "$file.part"
+mv "$file.part" "$file"
 find "$BACKUP_DIR" -name 'schoolcoin-*.sql.gz' -mtime +"$KEEP_DAYS" -delete
 echo "Backup written to $file"
