@@ -1,6 +1,6 @@
 # User stories
 
-The requirements of [SRS v1.7](srs/schoolcoin-srs-v1.7.md) rewritten as user stories, one epic per
+The requirements of [SRS v1.8](srs/schoolcoin-srs-v1.8.md) rewritten as user stories, one epic per
 actor. Each story names the requirements it covers (FR, BR, UC), its priority (**M** must, **S**
 should, **C** could), its sprint from the [backlog](backlog.md) and where it shows up.
 

@@ -2,7 +2,7 @@
 
 | Doc                                              | Read it when                                                  |
 | ------------------------------------------------ | ------------------------------------------------------------- |
-| [SRS v1.7](srs/schoolcoin-srs-v1.7.md)           | you need the exact requirement (source of truth)              |
+| [SRS v1.8](srs/schoolcoin-srs-v1.8.md)           | you need the exact requirement (source of truth)              |
 | [User stories](user-stories.md)                  | you want the requirements per role, with acceptance criteria  |
 | [Traceability](traceability.md)                  | you want a use case's stories, a requirement's tests or code  |
 | [Backlog](backlog.md)                            | you want to know who builds what in which sprint              |
