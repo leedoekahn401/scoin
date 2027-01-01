@@ -33,7 +33,7 @@ Each one says in the [user stories](user-stories.md) how it is checked instead, 
 
 ## Use case → stories
 
-Every use case of the [SRS](srs/schoolcoin-srs-v1.7.md) with the stories that name it. A flow such as 5a means the
+Every use case of the [SRS](srs/schoolcoin-srs-v1.8.md) with the stories that name it. A flow such as 5a means the
 story covers only that flow. A use case can lead into others, such as UC-04 into UC-23: look those up too.
 
 | Use case                                                    | Stories                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Requirements in the SRS                                                                                                          |
@@ -71,7 +71,7 @@ Stories without a use case:
 
 ## Requirement → criteria → tests
 
-Every requirement of the [SRS](srs/schoolcoin-srs-v1.7.md) with the criteria that check it and the files with their
+Every requirement of the [SRS](srs/schoolcoin-srs-v1.8.md) with the criteria that check it and the files with their
 tests. A person chose the links; the script only checks that both ids exist.
 
 | Requirement | Criteria: tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
