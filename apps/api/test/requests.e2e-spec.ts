@@ -15,6 +15,7 @@ describe('Credit requests (UC-11, UC-06)', () => {
   const app = createApp();
   const send = jest.spyOn(mailService, 'send').mockResolvedValue(undefined);
   let studentId: string;
+  let lonelyId: string;
   let kiosk: Record<string, string>;
   let lonelyKiosk: Record<string, string>;
   let mom: { id: string; auth: Record<string, string> };
@@ -85,8 +86,8 @@ describe('Credit requests (UC-11, UC-06)', () => {
       data: { name: 'Requests test', keyHash: sha256(deviceKey) },
     });
     kiosk = await kioskHeaders(device.id, deviceKey, studentId);
-    const lonely = await createStudent('Chưa có phụ huynh');
-    lonelyKiosk = await kioskHeaders(device.id, deviceKey, lonely.id);
+    lonelyId = (await createStudent('Chưa có phụ huynh')).id;
+    lonelyKiosk = await kioskHeaders(device.id, deviceKey, lonelyId);
   });
 
   afterAll(() => prisma.$disconnect());
@@ -223,5 +224,15 @@ describe('Credit requests (UC-11, UC-06)', () => {
     await expect(
       requestsService.create(studentId, { amountCredits: 20 }, tomorrow),
     ).resolves.toMatchObject({ status: 'PENDING' });
+  });
+
+  // Uses the other student: the first one has no requests left today.
+  it('accepts a request for 200 credits, the largest amount offered (US-KIO-03-AC1)', async () => {
+    await prisma.parentStudent.create({ data: { parentId: mom.id, studentId: lonelyId } });
+
+    const created = await ask(lonelyKiosk, { amountCredits: 200 }).expect(201);
+    expect(
+      await prisma.creditRequest.findUniqueOrThrow({ where: { id: created.body.id } }),
+    ).toMatchObject({ studentId: lonelyId, amountCredits: 200, status: 'PENDING' });
   });
 });
